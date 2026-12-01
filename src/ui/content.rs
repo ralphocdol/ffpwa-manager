@@ -7,6 +7,7 @@ use crate::profiles::App;
 #[derive(Clone)]
 pub struct Content {
     pub page: adw::NavigationPage,
+    pub edit_button: gtk::Button,
     grid: gtk::FlowBox,
     description: gtk::Label,
 }
@@ -49,12 +50,20 @@ impl Content {
         body.append(&scroll);
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&adw::HeaderBar::new());
+        let edit_button = gtk::Button::builder()
+            .icon_name("document-edit-symbolic")
+            .tooltip_text("Edit profile")
+            .visible(false)
+            .build();
+
+        let header = adw::HeaderBar::new();
+        header.pack_end(&edit_button);
+        toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&body));
 
-        let page = adw::NavigationPage::new(&toolbar, "Apps");
+        let page = adw::NavigationPage::new(&toolbar, "FirefoxPWA Manager");
 
-        Self { page, grid, description }
+        Self { page, edit_button, grid, description }
     }
 
     pub fn show_apps(&self, apps: &[&App]) {
@@ -82,6 +91,10 @@ impl Content {
             self.description.set_attributes(None::<&gtk::pango::AttrList>);
             self.description.remove_css_class("dim-label");
         }
+    }
+
+    pub fn set_editable(&self, editable: bool) {
+        self.edit_button.set_visible(editable);
     }
 }
 

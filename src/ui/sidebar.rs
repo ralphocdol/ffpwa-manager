@@ -2,6 +2,7 @@ use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
 
+#[derive(Clone)]
 pub struct Sidebar {
     pub page: adw::NavigationPage,
     pub list: gtk::ListBox,
@@ -18,7 +19,7 @@ impl Sidebar {
             &gtk::ScrolledWindow::builder().child(&list).build(),
         ));
 
-        let page = adw::NavigationPage::new(&toolbar, "Apps");
+        let page = adw::NavigationPage::new(&toolbar, "FirefoxPWA Manager");
 
         Self { page, list }
     }
