@@ -1,3 +1,8 @@
+> [!WARNING]
+>
+> Still under development!
+> No Web App or Profile adding yet!
+
 <div align="center">
 	<h1>FFPWA Manager</h1>
 </div>
