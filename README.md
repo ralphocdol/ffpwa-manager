@@ -1,3 +1,19 @@
+<div align="center">
+	<h1>FFPWA Manager</h1>
+</div>
+
+<div align="center">
+  <img width="200" alt="logo" src="packaging/io.github.ralphocdol.ffpwamanager.svg"/>
+</div>
+
+<p align="center">
+  An unofficial GTK/Libadwaita frontend for <a href="https://pwasforfirefox.filips.si">PWAsForFirefox</a>.
+  <br>
+  <sup>
+    It is not affiliated with, endorsed by, or connected to <b>PWAsForFirefox</b> or its maintainers.
+  </sup>
+</p>
+
 # Permissions
 Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inherits them.
 | Directory | Reason | Permission | Needed |
