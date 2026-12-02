@@ -6,6 +6,7 @@ Exec=ffpwa-manager
 Icon=io.github.ralphocdol.ffpwamanager
 Terminal=false
 Categories=Utility;GTK;
+Keywords=firefox;pwa;
 StartupWMClass=io.github.ralphocdol.ffpwamanager
 X-AppImage-Version=@VERSION@
 X-AppImage-Homepage=https://github.com/ralphocdol/ffpwa-manager
