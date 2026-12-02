@@ -7,8 +7,8 @@ pub struct Profile {
     pub ulid: String,
     pub name: Option<String>,
     pub description: Option<String>,
-    #[serde(default)]
-    pub sites: Vec<String>,
+    // #[serde(default)]
+    // pub sites: Vec<String>,
 }
 
 impl Profile {
@@ -30,6 +30,13 @@ struct SiteConfig {
     document_url: Option<String>,
     description: Option<String>,
     categories: Option<Vec<String>>,
+    keywords: Option<Vec<String>>,
+    start_url: Option<String>,
+    icon_url: Option<String>,
+    #[serde(default)]
+    launch_on_login: bool,
+    #[serde(default)]
+    launch_on_browser: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -37,6 +44,8 @@ struct SiteManifest {
     name: Option<String>,
     description: Option<String>,
     categories: Option<Vec<String>>,
+    keywords: Option<Vec<String>>,
+    start_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,6 +89,38 @@ impl App {
             .cloned()
             .unwrap_or_default()
     }
+
+    pub fn start_url(&self) -> String {
+        [&self.config.start_url, &self.manifest.start_url]
+            .into_iter()
+            .flatten()
+            .find(|u| !u.is_empty())
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn icon_url(&self) -> String {
+        self.config.icon_url.clone().unwrap_or_default()
+    }
+
+    pub fn keywords(&self) -> Vec<String> {
+        self.config.keywords.clone().unwrap_or_default()
+    }
+
+    pub fn launch_on_login(&self) -> bool {
+        self.config.launch_on_login
+    }
+
+    pub fn launch_on_browser(&self) -> bool {
+        self.config.launch_on_browser
+    }
+    pub fn manifest_categories(&self) -> Vec<String> {
+        self.manifest.categories.clone().unwrap_or_default()
+    }
+
+    pub fn manifest_keywords(&self) -> Vec<String> {
+        self.manifest.keywords.clone().unwrap_or_default()
+    }
 }
 
 #[derive(Deserialize)]
@@ -91,19 +132,25 @@ struct Config {
 }
 
 fn config_path() -> PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("firefoxpwa/config.json")
+    crate::settings::get().config_file()
+}
+
+fn default_profile() -> Profile {
+    Profile {
+        ulid: "00000000000000000000000000".to_string(),
+        name: None,
+        description: None,
+    }
 }
 
 pub fn load() -> (Vec<Profile>, Vec<App>) {
     let path = config_path();
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
+        // firefoxpwa treats a missing config as its built-in default storage
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return (vec![default_profile()], vec![]);
+        }
         Err(e) => {
             eprintln!("cannot read {}: {e}", path.display());
             return (vec![], vec![]);

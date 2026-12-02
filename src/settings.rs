@@ -1,0 +1,96 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// firefoxpwa's user data directory. None = firefoxpwa's own default.
+    pub data_dir: Option<PathBuf>,
+    /// firefoxpwa-connector executable. None = default location.
+    pub connector: Option<PathBuf>,
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+}
+
+fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home().join(fallback))
+}
+
+pub fn settings_dir() -> PathBuf {
+    xdg_dir("XDG_CONFIG_HOME", ".config").join("ffpwa-manager")
+}
+
+fn settings_file() -> PathBuf {
+    settings_dir().join("settings.json")
+}
+
+impl Settings {
+    /// Mirrors firefoxpwa: FFPWA_USERDATA wins, then XDG_DATA_HOME, then ~/.local/share.
+    pub fn default_data_dir() -> PathBuf {
+        if let Some(value) = std::env::var_os("FFPWA_USERDATA") {
+            let text = value.to_string_lossy();
+            return match text.strip_prefix('~') {
+                Some(rest) => home().join(rest.trim_start_matches('/')),
+                None => PathBuf::from(text.to_string()),
+            };
+        }
+        xdg_dir("XDG_DATA_HOME", ".local/share").join("firefoxpwa")
+    }
+
+    pub fn default_connector() -> PathBuf {
+        PathBuf::from("/usr/libexec/firefoxpwa-connector")
+    }
+
+    pub fn data_dir(&self) -> PathBuf {
+        self.data_dir.clone().unwrap_or_else(Self::default_data_dir)
+    }
+
+    /// Some only when overridden, so the connector keeps its own defaults otherwise.
+    pub fn data_dir_override(&self) -> Option<&Path> {
+        self.data_dir.as_deref()
+    }
+
+    pub fn config_file(&self) -> PathBuf {
+        self.data_dir().join("config.json")
+    }
+
+    pub fn connector_path(&self) -> PathBuf {
+        self.connector.clone().unwrap_or_else(Self::default_connector)
+    }
+
+    fn load() -> Self {
+        std::fs::read_to_string(settings_file())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self) -> std::io::Result<()> {
+        std::fs::create_dir_all(settings_dir())?;
+        let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        std::fs::write(settings_file(), text)
+    }
+}
+
+static CURRENT: OnceLock<RwLock<Settings>> = OnceLock::new();
+
+fn cell() -> &'static RwLock<Settings> {
+    CURRENT.get_or_init(|| RwLock::new(Settings::load()))
+}
+
+pub fn get() -> Settings {
+    cell().read().unwrap().clone()
+}
+
+pub fn set(new: Settings) {
+    if let Err(e) = new.save() {
+        eprintln!("cannot save settings: {e}");
+    }
+    *cell().write().unwrap() = new;
+}

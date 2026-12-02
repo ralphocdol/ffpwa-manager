@@ -3,10 +3,19 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
 pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
-    let body = serde_json::to_vec(&json!({ "cmd": cmd, "params": params }))
-        .map_err(|e| e.to_string())?;
+    let request = if params.is_null() {
+        json!({ "cmd": cmd })
+    } else {
+        json!({ "cmd": cmd, "params": params })
+    };
+    let body = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
 
-    let mut child = Command::new("/usr/libexec/firefoxpwa-connector")
+    let settings = crate::settings::get();
+    let mut command = Command::new(settings.connector_path());
+    if let Some(dir) = settings.data_dir_override() {
+        command.env("FFPWA_USERDATA", dir);
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -45,4 +54,56 @@ pub fn update_profile(
         json!({ "id": id, "name": name, "description": description }),
     )?;
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct SiteUpdate {
+    pub id: String,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub start_url: Option<String>,
+    pub icon_url: Option<String>,
+    pub categories: Option<Vec<String>>,
+    pub keywords: Option<Vec<String>>,
+    pub launch_on_login: bool,
+    pub launch_on_browser: bool,
+    pub update_manifest: bool,
+    pub update_icons: bool,
+}
+
+pub fn update_site(u: SiteUpdate) -> Result<(), String> {
+    call(
+        "UpdateSite",
+        json!({
+            "id": u.id,
+            "name": u.name,
+            "description": u.description,
+            "start_url": u.start_url,
+            "icon_url": u.icon_url,
+            "categories": u.categories,
+            "keywords": u.keywords,
+            "launch_on_login": u.launch_on_login,
+            "launch_on_browser": u.launch_on_browser,
+            "update_manifest": u.update_manifest,
+            "update_icons": u.update_icons,
+        }),
+    )?;
+    Ok(())
+}
+
+pub fn get_config() -> Result<Value, String> {
+    let response = call("GetConfig", Value::Null)?;
+    Ok(response["data"].clone())
+}
+
+/// Replaces the whole config block, so pass the complete object from get_config.
+pub fn set_config(config: Value) -> Result<(), String> {
+    call("SetConfig", config)?;
+    Ok(())
+}
+
+pub fn system_versions() -> Result<(Option<String>, Option<String>), String> {
+    let response = call("GetSystemVersions", Value::Null)?;
+    let get = |key: &str| response["data"][key].as_str().map(str::to_string);
+    Ok((get("firefoxpwa"), get("firefox")))
 }

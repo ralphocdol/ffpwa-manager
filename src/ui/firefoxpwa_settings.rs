@@ -1,0 +1,321 @@
+use adw::gtk;
+use adw::prelude::*;
+use libadwaita as adw;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use crate::connector;
+use crate::settings::{self, Settings};
+
+static RUNTIME_OPTIONS: [(&str, &str, &str); 5] = [
+    ("runtime_enable_wayland", "Use Wayland", "Sets MOZ_ENABLE_WAYLAND for web apps"),
+    ("runtime_use_xinput2", "Use XInput 2", "Sets MOZ_USE_XINPUT2 for web apps"),
+    ("runtime_use_portals", "Use desktop portals", "Sets GTK_USE_PORTAL for web apps"),
+    ("always_patch", "Always patch runtime and profile", "Patch every time a web app launches"),
+    ("use_linked_runtime", "Use linked runtime (experimental)", "Use the system runtime to save disk space"),
+];
+
+fn mark(row: &adw::EntryRow, path: &Path) {
+    if path.exists() {
+        row.remove_css_class("error");
+    } else {
+        row.add_css_class("error");
+    }
+}
+
+fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .use_markup(false)
+        .css_classes(["property"])
+        .build()
+}
+
+fn path_row(
+    title: &str,
+    current: &Path,
+    default: PathBuf,
+    folder: bool,
+    on_change: impl Fn(Option<PathBuf>) + 'static,
+) -> adw::EntryRow {
+    let row = adw::EntryRow::builder()
+        .title(title)
+        .show_apply_button(true)
+        .build();
+    row.set_text(&current.to_string_lossy());
+    mark(&row, current);
+
+    let browse = gtk::Button::builder()
+        .icon_name("document-open-symbolic")
+        .tooltip_text("Browse…")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    let reset = gtk::Button::builder()
+        .icon_name("edit-undo-symbolic")
+        .tooltip_text("Reset to default")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    row.add_suffix(&reset);
+    row.add_suffix(&browse);
+
+    // Empty text or the default path means "no override"
+    let commit: Rc<dyn Fn(&adw::EntryRow, &str)> = Rc::new(move |row, text| {
+        let text = text.trim();
+        let is_default = text.is_empty() || Path::new(text) == default;
+        if text.is_empty() {
+            row.set_text(&default.to_string_lossy());
+        }
+        mark(row, if is_default { &default } else { Path::new(text) });
+        on_change(if is_default { None } else { Some(PathBuf::from(text)) });
+    });
+
+    row.connect_apply({
+        let commit = Rc::clone(&commit);
+        move |r| commit(r, &r.text())
+    });
+
+    reset.connect_clicked({
+        let row = row.clone();
+        let commit = Rc::clone(&commit);
+        move |_| commit(&row, "")
+    });
+
+    browse.connect_clicked({
+        let row = row.clone();
+        let commit = Rc::clone(&commit);
+        let title = title.to_string();
+        move |btn| {
+            let dialog = gtk::FileDialog::builder().title(title.as_str()).build();
+            let parent = btn.root().and_downcast::<gtk::Window>();
+            let row = row.clone();
+            let commit = Rc::clone(&commit);
+            let handle = move |result: Result<adw::gio::File, adw::glib::Error>| {
+                if let Ok(file) = result {
+                    if let Some(path) = file.path() {
+                        let text = path.to_string_lossy().to_string();
+                        row.set_text(&text);
+                        commit(&row, &text);
+                    }
+                }
+            };
+            if folder {
+                dialog.select_folder(parent.as_ref(), adw::gio::Cancellable::NONE, handle);
+            } else {
+                dialog.open(parent.as_ref(), adw::gio::Cancellable::NONE, handle);
+            }
+        }
+    });
+
+    row
+}
+
+pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) {
+    let on_changed = Rc::new(on_changed);
+    let current = settings::get();
+
+    let dialog = adw::PreferencesDialog::new();
+    dialog.set_title("FirefoxPWA Settings");
+
+    // Runtime options
+    let options = adw::PreferencesGroup::builder()
+        .title("Runtime options")
+        .description("firefoxpwa's own options. They apply to web apps the next time they are launched.")
+        .build();
+    let option_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
+    let generation = Rc::new(Cell::new(0u32));
+
+    // Versions
+    let native_row = info_row("Native program", "Loading…");
+    let runtime_row = info_row("Firefox runtime", "Loading…");
+    let versions = adw::PreferencesGroup::builder().title("Versions").build();
+    versions.add(&native_row);
+    versions.add(&runtime_row);
+
+    // (Re)loads versions and options from the connector
+    let reload: Rc<dyn Fn()> = Rc::new({
+        let native_row = native_row.clone();
+        let runtime_row = runtime_row.clone();
+        let options = options.clone();
+        let option_rows = Rc::clone(&option_rows);
+        let generation = Rc::clone(&generation);
+        let dialog = dialog.clone();
+        move || {
+            let id = generation.get() + 1;
+            generation.set(id);
+
+            native_row.set_subtitle("Loading…");
+            runtime_row.set_subtitle("Loading…");
+            for w in option_rows.borrow_mut().drain(..) {
+                options.remove(&w);
+            }
+            let status = adw::ActionRow::builder().title("Loading…").build();
+            options.add(&status);
+            option_rows.borrow_mut().push(status.upcast());
+
+            // Versions
+            adw::glib::spawn_future_local({
+                let native_row = native_row.clone();
+                let runtime_row = runtime_row.clone();
+                let generation = Rc::clone(&generation);
+                async move {
+                    let result = adw::gio::spawn_blocking(connector::system_versions).await;
+                    if generation.get() != id {
+                        return;
+                    }
+                    match result {
+                        Ok(Ok((native, runtime))) => {
+                            native_row
+                                .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
+                            runtime_row.set_subtitle(
+                                &runtime.unwrap_or_else(|| "Not installed".to_string()),
+                            );
+                        }
+                        other => {
+                            let message = match other {
+                                Ok(Err(e)) => e,
+                                _ => "The task failed unexpectedly".to_string(),
+                            };
+                            native_row.set_subtitle(&message);
+                            runtime_row.set_subtitle("Unknown");
+                        }
+                    }
+                }
+            });
+
+            // Options
+            adw::glib::spawn_future_local({
+                let options = options.clone();
+                let option_rows = Rc::clone(&option_rows);
+                let generation = Rc::clone(&generation);
+                let dialog = dialog.clone();
+                async move {
+                    let result = adw::gio::spawn_blocking(connector::get_config).await;
+                    if generation.get() != id {
+                        return;
+                    }
+                    for w in option_rows.borrow_mut().drain(..) {
+                        options.remove(&w);
+                    }
+
+                    match result {
+                        Ok(Ok(config)) => {
+                            let config = Rc::new(RefCell::new(config));
+                            for &(key, title, subtitle) in RUNTIME_OPTIONS.iter() {
+                                let Some(value) =
+                                    config.borrow().get(key).and_then(|v| v.as_bool())
+                                else {
+                                    continue;
+                                };
+                                let row = adw::SwitchRow::builder()
+                                    .title(title)
+                                    .subtitle(subtitle)
+                                    .build();
+                                row.set_active(value);
+                                row.connect_active_notify({
+                                    let config = Rc::clone(&config);
+                                    let options = options.clone();
+                                    let dialog = dialog.clone();
+                                    move |r| {
+                                        config.borrow_mut()[key] =
+                                            serde_json::Value::Bool(r.is_active());
+                                        let snapshot = config.borrow().clone();
+                                        options.set_sensitive(false);
+
+                                        let options = options.clone();
+                                        let dialog = dialog.clone();
+                                        adw::glib::spawn_future_local(async move {
+                                            let result = adw::gio::spawn_blocking(move || {
+                                                connector::set_config(snapshot)
+                                            })
+                                            .await;
+                                            options.set_sensitive(true);
+                                            match result {
+                                                Ok(Ok(())) => {}
+                                                Ok(Err(e)) => {
+                                                    dialog.add_toast(adw::Toast::new(&e))
+                                                }
+                                                Err(_) => dialog
+                                                    .add_toast(adw::Toast::new("Saving failed")),
+                                            }
+                                        });
+                                    }
+                                });
+                                options.add(&row);
+                                option_rows.borrow_mut().push(row.upcast());
+                            }
+                        }
+                        other => {
+                            let message = match other {
+                                Ok(Err(e)) => e,
+                                _ => "The task failed unexpectedly".to_string(),
+                            };
+                            let row = info_row("Could not read firefoxpwa options", &message);
+                            options.add(&row);
+                            option_rows.borrow_mut().push(row.upcast());
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    // Locations
+    let data_row = path_row(
+        "Data directory",
+        &current.data_dir(),
+        Settings::default_data_dir(),
+        true,
+        {
+            let on_changed = Rc::clone(&on_changed);
+            let reload = Rc::clone(&reload);
+            move |value| {
+                let mut s = settings::get();
+                s.data_dir = value;
+                settings::set(s);
+                on_changed();
+                reload();
+            }
+        },
+    );
+
+    let connector_row = path_row(
+        "Connector",
+        &current.connector_path(),
+        Settings::default_connector(),
+        false,
+        {
+            let on_changed = Rc::clone(&on_changed);
+            let reload = Rc::clone(&reload);
+            move |value| {
+                let mut s = settings::get();
+                s.connector = value;
+                settings::set(s);
+                on_changed();
+                reload();
+            }
+        },
+    );
+
+    let locations = adw::PreferencesGroup::builder()
+        .title("Locations")
+        .description(format!(
+            "The data directory is passed to the connector as FFPWA_USERDATA so the manager and firefoxpwa always use the same data. These paths are stored in {}",
+            settings::settings_dir().display()
+        ))
+        .build();
+    locations.add(&data_row);
+    locations.add(&connector_row);
+
+    let page = adw::PreferencesPage::new();
+    page.add(&locations);
+    page.add(&options);
+    page.add(&versions);
+    dialog.add(&page);
+
+    reload();
+    dialog.present(Some(parent));
+}

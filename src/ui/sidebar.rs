@@ -14,12 +14,29 @@ impl Sidebar {
         list.add_css_class("navigation-sidebar");
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&adw::HeaderBar::new());
+        let menu = gtk::gio::Menu::new();
+        let prefs_section = gtk::gio::Menu::new();
+        prefs_section.append(Some("FirefoxPWA Settings"), Some("app.firefoxpwa"));
+        let about_section = gtk::gio::Menu::new();
+        about_section.append(Some("About FFPWA Manager"), Some("app.about"));
+        menu.append_section(None, &prefs_section);
+        menu.append_section(None, &about_section);
+
+        let menu_button = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Main menu")
+            .menu_model(&menu)
+            .primary(true)
+            .build();
+
+        let header = adw::HeaderBar::new();
+        header.pack_end(&menu_button);
+        toolbar.add_top_bar(&header);
         toolbar.set_content(Some(
             &gtk::ScrolledWindow::builder().child(&list).build(),
         ));
 
-        let page = adw::NavigationPage::new(&toolbar, "FirefoxPWA Manager");
+        let page = adw::NavigationPage::new(&toolbar, "FFPWA Manager");
 
         Self { page, list }
     }

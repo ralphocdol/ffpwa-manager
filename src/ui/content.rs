@@ -1,6 +1,8 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use crate::profiles::App;
 
@@ -10,6 +12,7 @@ pub struct Content {
     pub edit_button: gtk::Button,
     grid: gtk::FlowBox,
     description: gtk::Label,
+    on_activate: Rc<RefCell<Option<Box<dyn Fn(&App)>>>>,
 }
 
 impl Content {
@@ -63,7 +66,17 @@ impl Content {
 
         let page = adw::NavigationPage::new(&toolbar, "FirefoxPWA Manager");
 
-        Self { page, edit_button, grid, description }
+        Self {
+            page,
+            edit_button,
+            grid,
+            description,
+            on_activate: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    pub fn connect_app_activated(&self, f: impl Fn(&App) + 'static) {
+        *self.on_activate.borrow_mut() = Some(Box::new(f));
     }
 
     pub fn show_apps(&self, apps: &[&App]) {
@@ -71,7 +84,29 @@ impl Content {
             self.grid.remove(&child);
         }
         for app in apps {
-            self.grid.insert(&card(app), -1);
+            let card = card(app);
+            card.add_css_class("activatable");
+            card.set_cursor_from_name(Some("pointer"));
+
+            let handler = Rc::clone(&self.on_activate);
+            let app = App::clone(app);
+
+            let last_click = Rc::new(RefCell::new(std::time::Instant::now()));
+            let click = gtk::GestureClick::new();
+            click.connect_released(move |_, _, _, _| {
+                let mut last = last_click.borrow_mut();
+                if last.elapsed() < std::time::Duration::from_millis(500) {
+                    return;
+                }
+                *last = std::time::Instant::now();
+                drop(last);
+                if let Some(f) = handler.borrow().as_ref() {
+                    f(&app);
+                }
+            });
+            card.add_controller(click);
+
+            self.grid.insert(&card, -1);
         }
     }
 

@@ -1,6 +1,7 @@
 mod connector;
 mod profiles;
 mod ui;
+mod settings;
 
 use adw::prelude::*;
 use libadwaita as adw;
@@ -10,13 +11,13 @@ use ui::{content::Content, sidebar::Sidebar};
 
 fn main() -> adw::glib::ExitCode {
     let app = adw::Application::builder()
-        .application_id("io.github.ralphocdol.FirefoxPwaManager")
+        .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
 
     app.connect_activate(|app| {
         let (profiles, apps) = profiles::load();
         let profiles = Rc::new(RefCell::new(profiles));
-        let apps = Rc::new(apps);
+        let apps = Rc::new(RefCell::new(apps));
 
         let sidebar = Sidebar::new();
         let content = Content::new();
@@ -25,6 +26,7 @@ fn main() -> adw::glib::ExitCode {
             let profiles = Rc::clone(&profiles);
             let apps = Rc::clone(&apps);
             move || {
+                let apps = apps.borrow();
                 let mut items = vec![(
                     "All Apps".to_string(),
                     "Apps from every profile".to_string(),
@@ -42,6 +44,23 @@ fn main() -> adw::glib::ExitCode {
         });
         sidebar.set_items(&items_for());
 
+        // Re-read config.json, rebuild the sidebar, reselect a row
+        let reload: Rc<dyn Fn(i32)> = Rc::new({
+            let profiles = Rc::clone(&profiles);
+            let apps = Rc::clone(&apps);
+            let items_for = Rc::clone(&items_for);
+            let sidebar = sidebar.clone();
+            move |index| {
+                let (p, a) = profiles::load();
+                *profiles.borrow_mut() = p;
+                *apps.borrow_mut() = a;
+                sidebar.set_items(&items_for());
+                if let Some(row) = sidebar.list.row_at_index(index) {
+                    sidebar.list.select_row(Some(&row));
+                }
+            }
+        });
+
         let selected: Rc<RefCell<Option<profiles::Profile>>> = Rc::new(RefCell::new(None));
         sidebar.list.connect_row_selected({
             let content = content.clone();
@@ -50,6 +69,8 @@ fn main() -> adw::glib::ExitCode {
             let apps = Rc::clone(&apps);
             move |_, row| {
                 let Some(row) = row else { return };
+                let apps = apps.borrow();
+                let profiles = profiles.borrow();
                 let (title, description, shown): (String, String, Vec<&profiles::App>) =
                     match row.index() {
                         0 => {
@@ -62,7 +83,6 @@ fn main() -> adw::glib::ExitCode {
                             )
                         }
                         i => {
-                            let profiles = profiles.borrow();
                             let profile = &profiles[(i - 1) as usize];
                             *selected.borrow_mut() = Some(profile.clone());
                             content.set_editable(true);
@@ -88,31 +108,28 @@ fn main() -> adw::glib::ExitCode {
 
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .title("Firefox PWA Manager")
+            .title("FFPWA Manager")
+            .width_request(600)
             .default_width(1200)
-            .default_height(800)
+            .default_height(710)
             .content(&split)
             .build();
 
+        // Edit profile
         content.edit_button.connect_clicked({
             let selected = Rc::clone(&selected);
-            let profiles = Rc::clone(&profiles);
-            let items_for = Rc::clone(&items_for);
+            let reload = Rc::clone(&reload);
             let sidebar = sidebar.clone();
             let window = window.clone();
             move |_| {
                 let Some(profile) = selected.borrow().clone() else { return };
                 let index = sidebar.list.selected_row().map(|r| r.index()).unwrap_or(0);
                 let id = profile.ulid.clone();
-                let profiles = Rc::clone(&profiles);
-                let items_for = Rc::clone(&items_for);
-                let sidebar = sidebar.clone();
+                let reload = Rc::clone(&reload);
 
                 ui::profile_dialog::present(&window, &profile, move |name, description| {
                     let id = id.clone();
-                    let profiles = Rc::clone(&profiles);
-                    let items_for = Rc::clone(&items_for);
-                    let sidebar = sidebar.clone();
+                    let reload = Rc::clone(&reload);
 
                     adw::glib::spawn_future_local(async move {
                         let result = adw::gio::spawn_blocking(move || {
@@ -121,14 +138,7 @@ fn main() -> adw::glib::ExitCode {
                         .await;
 
                         match result {
-                            Ok(Ok(())) => {
-                                let (p, _) = profiles::load();
-                                *profiles.borrow_mut() = p;
-                                sidebar.set_items(&items_for());
-                                if let Some(row) = sidebar.list.row_at_index(index) {
-                                    sidebar.list.select_row(Some(&row));
-                                }
-                            }
+                            Ok(Ok(())) => reload(index),
                             Ok(Err(e)) => eprintln!("save failed: {e}"),
                             Err(_) => eprintln!("save task panicked"),
                         }
@@ -136,6 +146,53 @@ fn main() -> adw::glib::ExitCode {
                 });
             }
         });
+
+        // Edit app (click a card)
+        content.connect_app_activated({
+            let profiles = Rc::clone(&profiles);
+            let reload = Rc::clone(&reload);
+            let sidebar = sidebar.clone();
+            let window = window.clone();
+            move |app| {
+                let index = sidebar.list.selected_row().map(|r| r.index()).unwrap_or(0);
+                let profile_name = profiles
+                    .borrow()
+                    .iter()
+                    .find(|p| p.ulid == app.profile)
+                    .map(|p| p.display_name())
+                    .unwrap_or_else(|| app.profile.clone());
+                let reload = Rc::clone(&reload);
+
+                let reload = Rc::clone(&reload);
+                ui::app_dialog::present(&window, app, &profile_name, move || reload(index));
+            }
+        });
+
+        let ffpwa = adw::gio::SimpleAction::new("firefoxpwa", None);
+        ffpwa.connect_activate({
+            let window = window.clone();
+            let reload = Rc::clone(&reload);
+            move |_, _| {
+                let reload = Rc::clone(&reload);
+                ui::firefoxpwa_settings::present(&window, move || reload(0));
+            }
+        });
+        app.add_action(&ffpwa);
+
+        let about = adw::gio::SimpleAction::new("about", None);
+        about.connect_activate({
+            let window = window.clone();
+            move |_, _| {
+                adw::AboutDialog::builder()
+                    .application_name("FFPWA Manager")
+                    .version(env!("CARGO_PKG_VERSION"))
+                    .developer_name("Ralph Ocdol")
+                    .comments("Manage web apps installed with firefoxpwa")
+                    .build()
+                    .present(Some(&window));
+            }
+        });
+        app.add_action(&about);
 
         window.present();
     });
