@@ -12,7 +12,7 @@
 </div>
 
 <p align="center">
-  An unofficial GTK/Libadwaita frontend for <a href="https://pwasforfirefox.filips.si">PWAsForFirefox</a>.
+  An unofficial GTK/Libadwaita frontend for <a href="https://github.com/filips123/PWAsForFirefox">PWAsForFirefox</a>.
   <br>
   <sup>
     It is not affiliated with, endorsed by, or connected to <b>PWAsForFirefox</b> or its maintainers.
