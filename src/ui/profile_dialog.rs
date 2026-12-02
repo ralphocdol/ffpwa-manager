@@ -56,9 +56,9 @@ pub fn present(
     page.add(&details);
     page.add(&id_group);
 
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label("Close");
     let save = gtk::Button::builder()
-        .label("Save")
+        .label("Apply")
         .css_classes(["suggested-action"])
         .build();
 
