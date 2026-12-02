@@ -214,6 +214,13 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                                     .title(title)
                                     .subtitle(subtitle)
                                     .build();
+                                if key == "use_linked_runtime" {
+                                    let warning = gtk::Image::from_icon_name("dialog-warning-symbolic");
+                                    warning.set_valign(gtk::Align::Center);
+                                    warning.set_tooltip_text(Some("Experimental. Requires additional configuration; enabling this alone has no effect. Read the source documentation."));
+
+                                    row.add_prefix(&warning);
+                                }
                                 row.set_active(value);
                                 row.connect_active_notify({
                                     let config = Rc::clone(&config);
