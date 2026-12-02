@@ -29,6 +29,15 @@ Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inhe
 | ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional |
 | ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional |
 
+# Building
+
+
+## AppImage
+```bash
+rustc packaging/build-appimage.rs -o packaging/build-appimage
+./packaging/build-appimage
+```
+
 # License
 This project is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
 
