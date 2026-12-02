@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ralphocdol.ffpwamanager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>FIXME-SPDX-ID</project_license>
+  <name>Firefox PWA Manager</name>
+  <summary>Manage web apps installed with firefoxpwa</summary>
+  <description>
+    <p>A GTK4 and libadwaita front end for the web apps and profiles created with firefoxpwa.</p>
+  </description>
+  <launchable type="desktop-id">io.github.ralphocdol.ffpwamanager.desktop</launchable>
+  <provides>
+    <binary>ffpwa-manager</binary>
+  </provides>
+  <releases>
+    <release version="@VERSION@" date="2026-12-02"/>
+  </releases>
+</component>

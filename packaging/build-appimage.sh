@@ -42,17 +42,25 @@ fetch "$GTK_PLUGIN_URL" linuxdeploy-plugin-gtk.sh
 # linuxdeploy finds "--plugin gtk" through PATH
 export PATH="$TOOLS:$PATH" DEPLOY_GTK_VERSION=4 NO_STRIP=1
 
+VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+mkdir -p build
+sed "s/@VERSION@/$VERSION/" "packaging/$ID.desktop" > "build/$ID.desktop"
+sed "s/@VERSION@/$VERSION/" "packaging/$ID.metainfo.xml" > "build/$ID.metainfo.xml"
+
 cargo build --release
 rm -rf build/AppDir
 
 "$TOOLS/linuxdeploy-x86_64.AppImage" \
   --appdir build/AppDir \
   --executable "target/release/$BIN" \
-  --desktop-file "packaging/$ID.desktop" \
+  --desktop-file "build/$ID.desktop" \
   --icon-file "packaging/$ID.svg" \
   --plugin gtk
 
 # The plugin forces GTK_THEME, and libadwaita then skips its own stylesheet
 sed -i '/export GTK_THEME/d' build/AppDir/apprun-hooks/linuxdeploy-plugin-gtk.sh
+
+install -Dm644 "build/$ID.metainfo.xml" "build/AppDir/usr/share/metainfo/$ID.metainfo.xml"
+export LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
 
 "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir build/AppDir --output appimage

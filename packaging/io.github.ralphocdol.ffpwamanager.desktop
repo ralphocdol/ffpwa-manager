@@ -7,3 +7,6 @@ Icon=io.github.ralphocdol.ffpwamanager
 Terminal=false
 Categories=Utility;
 StartupWMClass=io.github.ralphocdol.ffpwamanager
+X-AppImage-Version=@VERSION@
+X-AppImage-Homepage=https://github.com/ralphocdol/ffpwa-manager
+X-AppImage-UpdateURL=https://github.com/ralphocdol/ffpwa-manager
