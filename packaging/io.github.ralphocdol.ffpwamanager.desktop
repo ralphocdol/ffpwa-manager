@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FFPWA Manager
+Comment=Manage web apps installed with firefoxpwa
+Exec=ffpwa-manager
+Icon=io.github.ralphocdol.ffpwamanager
+Terminal=false
+Categories=Utility;
+StartupWMClass=io.github.ralphocdol.ffpwamanager

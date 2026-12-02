@@ -15,6 +15,7 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
     if let Some(dir) = settings.data_dir_override() {
         command.env("FFPWA_USERDATA", dir);
     }
+    clean_appimage_env(&mut command);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -106,4 +107,45 @@ pub fn system_versions() -> Result<(Option<String>, Option<String>), String> {
     let response = call("GetSystemVersions", Value::Null)?;
     let get = |key: &str| response["data"][key].as_str().map(str::to_string);
     Ok((get("firefoxpwa"), get("firefox")))
+}
+
+/// AppImage launchers change the environment for the bundled libraries.
+/// The connector launches Firefox, so it must not inherit those changes.
+fn clean_appimage_env(command: &mut Command) {
+    let Some(appdir) = std::env::var_os("APPDIR") else { return };
+    let appdir = appdir.to_string_lossy().to_string();
+
+    for key in [
+        "GTK_THEME",
+        "GDK_BACKEND",
+        "GTK_DATA_PREFIX",
+        "GTK_EXE_PREFIX",
+        "GTK_PATH",
+        "GTK_IM_MODULE_FILE",
+        "GDK_PIXBUF_MODULE_FILE",
+        "GSETTINGS_SCHEMA_DIR",
+        "GI_TYPELIB_PATH",
+        "APPDIR",
+        "APPIMAGE",
+        "ARGV0",
+        "OWD",
+    ] {
+        command.env_remove(key);
+    }
+
+    for key in ["LD_LIBRARY_PATH", "XDG_DATA_DIRS", "PATH"] {
+        if let Some(value) = std::env::var_os(key) {
+            let kept: Vec<String> = value
+                .to_string_lossy()
+                .split(':')
+                .filter(|p| !p.is_empty() && !p.starts_with(&appdir))
+                .map(str::to_string)
+                .collect();
+            if kept.is_empty() {
+                command.env_remove(key);
+            } else {
+                command.env(key, kept.join(":"));
+            }
+        }
+    }
 }
