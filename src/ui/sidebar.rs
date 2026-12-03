@@ -35,6 +35,7 @@ impl Sidebar {
                 .halign(gtk::Align::Start)
                 .xalign(0.0)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["heading"])
                 .build();
 
             let subtitle = gtk::Label::builder()

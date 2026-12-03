@@ -12,6 +12,7 @@ pub struct Content {
     pub page: adw::NavigationPage,
     pub edit_button: gtk::Button,
     grid: gtk::FlowBox,
+    title: gtk::Label,
     description: gtk::Label,
     on_activate: Rc<RefCell<Option<Box<dyn Fn(&App)>>>>,
 }
@@ -37,14 +38,19 @@ impl Content {
             .vexpand(true)
             .build();
 
+
+        let title = gtk::Label::builder()
+            .css_classes(["title-2"])
+            .halign(gtk::Align::Start)
+            .margin_start(12)
+            .build();
+
         let description = gtk::Label::builder()
-            .halign(gtk::Align::Center)
-            .justify(gtk::Justification::Center)
+            .halign(gtk::Align::Start)
             .wrap(true)
-            .margin_bottom(12)
+            .margin_bottom(6)
             .margin_start(18)
-            .margin_end(18)
-            .css_classes(["title-4"])
+            .css_classes(["dimmed"])
             .build();
 
         let body = gtk::Box::builder()
@@ -66,10 +72,9 @@ impl Content {
         add_menu.append(Some("Create a new profile"), Some("app.add-profile"));
 
         let add_button = gtk::MenuButton::builder()
-            .icon_name("list-add-symbolic")
+            .icon_name("window-new-symbolic")
             .tooltip_text("Add")
             .menu_model(&add_menu)
-            .css_classes(["raised"])
             .build();
 
         // Main menu, top-right
@@ -89,8 +94,10 @@ impl Content {
             .build();
 
         let header = adw::HeaderBar::new();
-        header.pack_start(&add_button);
+        header.set_show_title(false);
+        header.pack_start(&title);
         header.pack_end(&menu_button);
+        header.pack_end(&add_button);
         header.pack_end(&edit_button);
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&body));
@@ -101,6 +108,7 @@ impl Content {
             page,
             edit_button,
             grid,
+            title,
             description,
             on_activate: Rc::new(RefCell::new(None)),
         }
@@ -150,7 +158,7 @@ impl Content {
     }
 
     pub fn set_header(&self, title: &str, description: &str) {
-        self.page.set_title(title);
+        self.title.set_label(title);
 
         if description.is_empty() {
             let attrs = gtk::pango::AttrList::new();
