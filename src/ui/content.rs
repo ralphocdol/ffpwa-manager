@@ -42,14 +42,22 @@ impl Content {
         let title = gtk::Label::builder()
             .css_classes(["title-2"])
             .halign(gtk::Align::Start)
+            .hexpand(false)
+            .wrap(false)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(40)
             .margin_start(12)
+            .margin_end(12)
             .build();
 
         let description = gtk::Label::builder()
             .halign(gtk::Align::Start)
             .wrap(true)
+            .lines(3)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_bottom(6)
             .margin_start(18)
+            .margin_end(18)
             .css_classes(["dimmed"])
             .build();
 
@@ -159,6 +167,8 @@ impl Content {
 
     pub fn set_header(&self, title: &str, description: &str) {
         self.title.set_label(title);
+        self.title.set_tooltip_text(Some(title));
+        self.description.set_tooltip_text(Some(description));
 
         if description.is_empty() {
             let attrs = gtk::pango::AttrList::new();
