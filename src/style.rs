@@ -8,9 +8,10 @@ pub fn load_css() {
           .count-badge {
             min-width: 1.5em;
             padding: 3px 6px;
-            text-align: center;
             border-radius: 6px;
             background-color: alpha(currentColor, 0.08);
+            font-size: 0.8em;
+            font-weight: 700;
           }
         "
     );
