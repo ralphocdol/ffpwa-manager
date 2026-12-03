@@ -376,7 +376,7 @@ fn wire_edit(
 
     // Launch the web app without leaving the dialog
     let launch_btn = gtk::Button::builder()
-        .icon_name("media-playback-start-symbolic")
+        .icon_name("external-link-symbolic")
         .tooltip_text("Launch web app")
         .css_classes(["raised"])
         .build();
@@ -394,8 +394,8 @@ fn wire_edit(
             adw::glib::spawn_future_local(async move {
                 let result =
                     adw::gio::spawn_blocking(move || connector::launch_site(&id)).await;
-                btn.set_sensitive(true);
 
+                let mut delay = 2;
                 match result {
                     Ok(Ok(())) => {}
                     other => {
@@ -406,8 +406,13 @@ fn wire_edit(
                         banner.set_title(&message);
                         banner.set_button_label(None);
                         banner.set_revealed(true);
+                        delay = 5;
                     }
                 }
+
+                adw::glib::timeout_add_seconds_local_once(delay, move || {
+                    btn.set_sensitive(true);
+                });
             });
         }
     });

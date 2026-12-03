@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::profiles::App;
+use crate::connector;
 
 #[derive(Clone)]
 pub struct Content {
@@ -118,6 +119,9 @@ impl Content {
             card.add_css_class("activatable");
             card.set_cursor_from_name(Some("pointer"));
 
+            // Built before `app` is cloned into the click handler below
+            let launch = launch_button(&app.ulid);
+
             let handler = Rc::clone(&self.on_activate);
             let app = App::clone(app);
 
@@ -136,7 +140,12 @@ impl Content {
             });
             card.add_controller(click);
 
-            self.grid.insert(&card, -1);
+            // The launch button floats over the card's top-right corner
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(&card));
+            overlay.add_overlay(&launch);
+
+            self.grid.insert(&overlay, -1);
         }
     }
 
@@ -206,8 +215,50 @@ fn card(app: &App) -> gtk::Box {
         .css_classes(["card"])
         .build();
     icon.set_margin_start(14);
-    text.set_margin_end(14);
+    text.set_margin_end(30);
     card.append(&icon);
     card.append(&text);
     card
+}
+
+fn launch_button(id: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name("external-link-symbolic")
+        .tooltip_text("Launch web app")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(8)
+        .margin_end(8)
+        .css_classes(["flat", "circular", "launch-button"])
+        .build();
+
+    let id = id.to_string();
+    button.connect_clicked(move |btn| {
+        btn.set_sensitive(false);
+
+        let btn = btn.clone();
+        let id = id.clone();
+        adw::glib::spawn_future_local(async move {
+            let result = adw::gio::spawn_blocking(move || connector::launch_site(&id)).await;
+
+            let mut delay = 2;
+            if !matches!(result, Ok(Ok(()))) {
+                let message = match result {
+                    Ok(Err(e)) => e,
+                    _ => "The launch task failed unexpectedly".to_string(),
+                };
+                btn.set_icon_name("dialog-error-symbolic");
+                btn.set_tooltip_text(Some(&message));
+                delay = 5;
+            }
+
+            adw::glib::timeout_add_seconds_local_once(delay, move || {
+                btn.set_icon_name("external-link-symbolic");
+                btn.set_tooltip_text(Some("Launch web app"));
+                btn.set_sensitive(true);
+            });
+        });
+    });
+
+    button
 }

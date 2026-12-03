@@ -18,6 +18,19 @@
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/ralphocdol/ffpwa-manager/main/docs/screenshots/main-window.png</image>
+      <caption>Manage your profiles and web apps</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/ralphocdol/ffpwa-manager/main/docs/screenshots/install-webapp.png</image>
+      <caption>Installing web apps</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/ralphocdol/ffpwa-manager/main/docs/screenshots/edit-webapp.png</image>
+      <caption>Editing web apps</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/ralphocdol/ffpwa-manager/main/docs/screenshots/firefoxpwa-settings.png</image>
+      <caption>FirefoxPWA's settings</caption>
     </screenshot>
   </screenshots>
 </component>

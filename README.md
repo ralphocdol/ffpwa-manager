@@ -33,6 +33,9 @@
 </p>
 
 ![Main window](docs/screenshots/main-window.png)
+![Install Web App](docs/screenshots/install-webapp.png)
+![Edit Web App](docs/screenshots/edit-webapp.png)
+![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
 ## Permissions
 Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inherits them.
