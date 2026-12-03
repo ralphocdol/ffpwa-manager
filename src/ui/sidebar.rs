@@ -61,7 +61,7 @@ impl Sidebar {
             let badge = gtk::Label::builder()
                 .label(count.to_string())
                 .valign(gtk::Align::Center)
-                .css_classes(["dim-label", "numeric"])
+                .css_classes(["dim-label", "numeric", "count-badge"])
                 .visible(*count != 1)
                 .build();
 

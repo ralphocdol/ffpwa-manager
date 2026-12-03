@@ -1,3 +1,4 @@
+mod style;
 mod connector;
 mod profiles;
 mod ui;
@@ -32,6 +33,7 @@ fn main() -> adw::glib::ExitCode {
         .build();
 
     app.connect_activate(|app| {
+        style::load_css();
         let (profiles, apps) = profiles::load();
         let profiles = Rc::new(RefCell::new(profiles));
         let apps = Rc::new(RefCell::new(apps));
