@@ -2,7 +2,7 @@ use std::{
     env,
     error::Error,
     fs,
-    path::{Path, PathBuf},
+    path::{Path},
     process::{Command, Stdio},
 };
 
@@ -57,18 +57,21 @@ fn run() -> Result<()> {
     fetch(&tools, GTK_PLUGIN_URL, "linuxdeploy-plugin-gtk.sh")?;
 
     let version = read_package_version(&root.join("Cargo.toml"))?;
+    let date = release_date()?;
 
     let build = root.join("build");
     fs::create_dir_all(&build)?;
 
-    let desktop_template =
+    let _desktop_template =
         fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
     let metainfo_template =
         fs::read_to_string(root.join("packaging").join(format!("{ID}.metainfo.xml")))?;
 
     fs::write(
-        build.join(format!("{ID}.desktop")),
-        desktop_template.replace("@VERSION@", &version),
+        build.join(format!("{ID}.metainfo.xml")),
+        metainfo_template
+            .replace("@VERSION@", &version)
+            .replace("@DATE@", &date),
     )?;
     fs::write(
         build.join(format!("{ID}.metainfo.xml")),
@@ -148,6 +151,21 @@ fn run() -> Result<()> {
 
     println!("AppImage packaging completed.");
     Ok(())
+}
+
+/// Date of the last commit (YYYY-MM-DD), or today's date if git isn't available.
+fn release_date() -> Result<String> {
+    if let Ok(output) = Command::new("git").args(["log", "-1", "--format=%cs"]).output() {
+        if output.status.success() {
+            let date = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !date.is_empty() {
+                return Ok(date);
+            }
+        }
+    }
+
+    let output = Command::new("date").arg("+%F").output()?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 fn read_package_version(manifest: &Path) -> Result<String> {
