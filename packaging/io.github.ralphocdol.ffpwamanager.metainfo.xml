@@ -15,4 +15,9 @@
   <releases>
     <release version="@VERSION@" date="@DATE@"/>
   </releases>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/ralphocdol/ffpwa-manager/main/docs/screenshots/main-window.png</image>
+    </screenshot>
+  </screenshots>
 </component>
