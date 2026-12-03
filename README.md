@@ -18,7 +18,7 @@
   </sup>
 </p>
 
-# Permissions
+## Permissions
 Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inherits them.
 | Directory | Reason | Permission | Needed |
 | --------- | ------ | ---------- | ------ |
@@ -28,23 +28,60 @@ Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inhe
 | ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional |
 | ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional |
 
-# Building
+## Downloads
+
+Requires [FirefoxPWA](https://github.com/filips123/PWAsForFirefox) Native to be installed, since this app manages the web apps it creates.
+
+Each release has two AppImages. Both do the same thing; they differ in what they carry with them.
+
+| | **Standard** | **Bare** |
+|---|---|---|
+| File name | `FFPWA_Manager-<version>-x86_64.AppImage` | `FFPWA_Manager-<version>-bare-x86_64.AppImage` |
+| Size | ~30 MB | a few MB |
+| GTK4 and libadwaita | Bundled inside | Uses the ones installed on your system |
+| Needs on your system | Nothing extra | GTK4 4.10+ and libadwaita 1.5+ |
+| Best for | Systems without libadwaita, or if you just want it to work | Desktops that already have GTK4 apps installed (GNOME, KDE, and others) |
+
+### Which one should I download?
+
+- **Not sure?** Download the **standard** one.
+- **On a recent distro** (Ubuntu 24.04+, Debian 13+, Fedora 40+)? The **bare** one is a much smaller download and uses your system's GTK.
+- **Running something older** (Ubuntu 22.04, Debian 12, Linux Mint 21)? The bare version will not work, because the system libadwaita is too old. Use the standard one.
+
+### Using the bare version
+
+The bare version relies on GTK4 and libadwaita being installed. If they are missing, it fails to start with an error like `error while loading shared libraries: libadwaita-1.so.0`.
+
+### Running an AppImage
+
+```sh
+chmod +x FFPWA_Manager-*.AppImage
+./FFPWA_Manager-*.AppImage
+```
+
+If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu). You can also run it without FUSE:
+
+```sh
+./FFPWA_Manager-*.AppImage --appimage-extract-and-run
+```
+
+## Building
 
 
-## AppImage
+### AppImage
 ```bash
 rustc packaging/build-appimage.rs -o packaging/build-appimage
 ./packaging/build-appimage
 ```
 
-# License
+## License
 This project is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
 
 You are free to use, study, modify, and redistribute this software, provided that derivative distributions comply with the terms of the GPL-3.0 license.
 
 See the [LICENSE](LICENSE) file for the complete license text.
 
-## Third-party software
+### Third-party software
 
 This application relies on [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), which must be installed separately. PWAsForFirefox is an independent project licensed under the Mozilla Public License 2.0 (MPL-2.0).
 
