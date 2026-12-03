@@ -18,6 +18,8 @@
   </sup>
 </p>
 
+![Main window](docs/screenshots/main-window.png)
+
 ## Permissions
 Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inherits them.
 | Directory | Reason | Permission | Needed |
