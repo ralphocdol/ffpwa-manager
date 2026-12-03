@@ -2,6 +2,7 @@ mod connector;
 mod profiles;
 mod ui;
 mod settings;
+mod detect;
 
 use adw::prelude::*;
 use libadwaita as adw;
@@ -126,7 +127,7 @@ fn main() -> adw::glib::ExitCode {
             .application(app)
             .title("FFPWA Manager")
             .width_request(600)
-            .default_width(1200)
+            .default_width(1250)
             .default_height(710)
             .content(&split)
             .build();
@@ -134,6 +135,7 @@ fn main() -> adw::glib::ExitCode {
         // Edit profile
         content.edit_button.connect_clicked({
             let selected = Rc::clone(&selected);
+            let apps = Rc::clone(&apps);
             let reload = Rc::clone(&reload);
             let sidebar = sidebar.clone();
             let window = window.clone();
@@ -141,27 +143,117 @@ fn main() -> adw::glib::ExitCode {
                 let Some(profile) = selected.borrow().clone() else { return };
                 let index = sidebar.list.selected_row().map(|r| r.index()).unwrap_or(0);
                 let id = profile.ulid.clone();
-                let reload = Rc::clone(&reload);
+                let app_count = apps
+                    .borrow()
+                    .iter()
+                    .filter(|a| a.profile == profile.ulid)
+                    .count();
+                let reload_saved = Rc::clone(&reload);
+                let reload_deleted = Rc::clone(&reload);
 
-                ui::profile_dialog::present(&window, &profile, move |name, description| {
-                    let id = id.clone();
-                    let reload = Rc::clone(&reload);
+                ui::profile_dialog::present(
+                    &window,
+                    Some(&profile),
+                    app_count,
+                    move |name, description| {
+                        let id = id.clone();
+                        let reload = Rc::clone(&reload_saved);
 
-                    adw::glib::spawn_future_local(async move {
-                        let result = adw::gio::spawn_blocking(move || {
-                            connector::update_profile(&id, name, description)
-                        })
-                        .await;
+                        adw::glib::spawn_future_local(async move {
+                            let result = adw::gio::spawn_blocking(move || {
+                                connector::update_profile(&id, name, description)
+                            })
+                            .await;
 
-                        match result {
-                            Ok(Ok(())) => reload(index),
-                            Ok(Err(e)) => eprintln!("save failed: {e}"),
-                            Err(_) => eprintln!("save task panicked"),
-                        }
-                    });
-                });
+                            match result {
+                                Ok(Ok(())) => reload(index),
+                                Ok(Err(e)) => eprintln!("save failed: {e}"),
+                                Err(_) => eprintln!("save task panicked"),
+                            }
+                        });
+                    },
+                    // The profile is gone (or cleared), so go back to "All Apps"
+                    move || reload_deleted(0),
+                );
             }
         });
+
+        // Add web app
+        let add_webapp = adw::gio::SimpleAction::new("add-webapp", None);
+        add_webapp.connect_activate({
+            let profiles = Rc::clone(&profiles);
+            let selected = Rc::clone(&selected);
+            let reload = Rc::clone(&reload);
+            let window = window.clone();
+            move |_, _| {
+                let list: Vec<(String, String)> = profiles
+                    .borrow()
+                    .iter()
+                    .map(|p| (p.ulid.clone(), p.display_name()))
+                    .collect();
+                let preselect = selected.borrow().as_ref().map(|p| p.ulid.clone());
+                let reload = Rc::clone(&reload);
+
+                ui::app_dialog::present(
+                    &window,
+                    ui::app_dialog::Target::Add { profiles: list, preselect },
+                    move |profile| {
+                      // Row 0 is "All Apps", profiles start at 1
+                      let (loaded, _) = profiles::load();
+                      let index = loaded
+                          .iter()
+                          .position(|p| p.ulid == profile)
+                          .map(|i| i as i32 + 1)
+                          .unwrap_or(0);
+                      reload(index);
+                    },
+                );
+            }
+        });
+        app.add_action(&add_webapp);
+
+        // Add profile
+        let add_profile = adw::gio::SimpleAction::new("add-profile", None);
+        add_profile.connect_activate({
+            let reload = Rc::clone(&reload);
+            let window = window.clone();
+            move |_, _| {
+                let reload = Rc::clone(&reload);
+
+                ui::profile_dialog::present(
+                    &window,
+                    None,
+                    0,
+                    move |name, description| {
+                        let reload = Rc::clone(&reload);
+
+                        adw::glib::spawn_future_local(async move {
+                            let result = adw::gio::spawn_blocking(move || {
+                                connector::create_profile(name, description)
+                            })
+                            .await;
+
+                            match result {
+                                Ok(Ok(ulid)) => {
+                                    // Row 0 is "All Apps", profiles start at 1
+                                    let (loaded, _) = profiles::load();
+                                    let index = loaded
+                                        .iter()
+                                        .position(|p| p.ulid == ulid)
+                                        .map(|i| i as i32 + 1)
+                                        .unwrap_or(0);
+                                    reload(index);
+                                }
+                                Ok(Err(e)) => eprintln!("create profile failed: {e}"),
+                                Err(_) => eprintln!("create profile task panicked"),
+                            }
+                        });
+                    },
+                    || {},
+                );
+            }
+        });
+        app.add_action(&add_profile);
 
         // Edit app (click a card)
         content.connect_app_activated({
@@ -180,7 +272,11 @@ fn main() -> adw::glib::ExitCode {
                 let reload = Rc::clone(&reload);
 
                 let reload = Rc::clone(&reload);
-                ui::app_dialog::present(&window, app, &profile_name, move || reload(index));
+                ui::app_dialog::present(
+                    &window,
+                    ui::app_dialog::Target::Edit { app, profile_name: &profile_name },
+                    move |_| reload(index),
+                );
             }
         });
 

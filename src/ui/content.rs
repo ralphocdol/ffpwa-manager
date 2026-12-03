@@ -59,7 +59,37 @@ impl Content {
             .visible(false)
             .build();
 
+        // Add menu, top-left
+        let add_menu = gtk::gio::Menu::new();
+        add_menu.append(Some("Install a new site"), Some("app.add-webapp"));
+        add_menu.append(Some("Create a new profile"), Some("app.add-profile"));
+
+        let add_button = gtk::MenuButton::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text("Add")
+            .menu_model(&add_menu)
+            .css_classes(["raised"])
+            .build();
+
+        // Main menu, top-right
+        let menu = gtk::gio::Menu::new();
+        let prefs_section = gtk::gio::Menu::new();
+        prefs_section.append(Some("FirefoxPWA Settings"), Some("app.firefoxpwa"));
+        let about_section = gtk::gio::Menu::new();
+        about_section.append(Some("About FFPWA Manager"), Some("app.about"));
+        menu.append_section(None, &prefs_section);
+        menu.append_section(None, &about_section);
+
+        let menu_button = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Main menu")
+            .menu_model(&menu)
+            .primary(true)
+            .build();
+
         let header = adw::HeaderBar::new();
+        header.pack_start(&add_button);
+        header.pack_end(&menu_button);
         header.pack_end(&edit_button);
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&body));

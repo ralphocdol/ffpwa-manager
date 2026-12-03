@@ -57,6 +57,21 @@ pub fn update_profile(
     Ok(())
 }
 
+/// Returns the ULID of the newly created profile.
+pub fn create_profile(
+    name: Option<String>,
+    description: Option<String>,
+) -> Result<String, String> {
+    let response = call(
+        "CreateProfile",
+        json!({ "name": name, "description": description }),
+    )?;
+    response["data"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "no profile id in response".to_string())
+}
+
 #[derive(Debug, Clone)]
 pub struct SiteUpdate {
     pub id: String,
@@ -90,6 +105,49 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
         }),
     )?;
     Ok(())
+}
+
+pub fn uninstall_site(id: &str) -> Result<(), String> {
+    call("UninstallSite", json!({ "id": id }))?;
+    Ok(())
+}
+
+pub struct SiteInstall {
+    pub manifest_url: String,
+    pub document_url: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub start_url: Option<String>,
+    pub icon_url: Option<String>,
+    pub categories: Option<Vec<String>>,
+    pub keywords: Option<Vec<String>>,
+    pub profile: String,
+    pub launch_on_login: bool,
+    pub launch_on_browser: bool,
+}
+
+/// Returns the ULID of the newly installed web app.
+pub fn install_site(s: SiteInstall) -> Result<String, String> {
+    let response = call(
+        "InstallSite",
+        json!({
+            "manifest_url": s.manifest_url,
+            "document_url": s.document_url,
+            "name": s.name,
+            "description": s.description,
+            "start_url": s.start_url,
+            "icon_url": s.icon_url,
+            "categories": s.categories,
+            "keywords": s.keywords,
+            "profile": s.profile,
+            "launch_on_login": s.launch_on_login,
+            "launch_on_browser": s.launch_on_browser,
+        }),
+    )?;
+    response["data"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "no web app id in response".to_string())
 }
 
 pub fn get_config() -> Result<Value, String> {
@@ -148,4 +206,14 @@ fn clean_appimage_env(command: &mut Command) {
             }
         }
     }
+}
+
+pub fn remove_profile(id: &str) -> Result<(), String> {
+    call("RemoveProfile", json!({ "id": id }))?;
+    Ok(())
+}
+
+pub fn launch_site(id: &str) -> Result<(), String> {
+    call("LaunchSite", json!({ "id": id }))?;
+    Ok(())
 }

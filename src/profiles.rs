@@ -7,8 +7,6 @@ pub struct Profile {
     pub ulid: String,
     pub name: Option<String>,
     pub description: Option<String>,
-    // #[serde(default)]
-    // pub sites: Vec<String>,
 }
 
 impl Profile {

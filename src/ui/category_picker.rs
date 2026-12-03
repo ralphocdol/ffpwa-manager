@@ -193,4 +193,9 @@ impl TagPicker {
     pub fn values(&self) -> Vec<String> {
         self.selected.borrow().clone()
     }
+
+    pub fn set_values(&self, values: Vec<String>) {
+        *self.selected.borrow_mut() = values;
+        self.row.set_subtitle(&summary(&self.selected.borrow()));
+    }
 }
