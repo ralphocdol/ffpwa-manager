@@ -11,6 +11,24 @@
 </div>
 
 <p align="center">
+  <a href="https://github.com/ralphocdol/ffpwa-manager/releases">
+    <img src="https://img.shields.io/github/v/release/ralphocdol/ffpwa-manager?include_prereleases&style=flat-square" alt="Latest Release">
+  </a>
+  <!-- a href="https://github.com/ralphocdol/ffpwa-manager/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/ralphocdol/ffpwa-manager/ci.yml?style=flat-square" alt="Build Status">
+  </a -->
+  <a href="https://github.com/ralphocdol/ffpwa-manager/blob/main/LICENSE">
+    <img src="https://img.shields.io/github/license/ralphocdol/ffpwa-manager?style=flat-square" alt="License">
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/GTK4-Libadwaita-blue?style=flat-square&logo=gnome&logoColor=white" alt="GTK4 + Libadwaita">
+  <img src="https://img.shields.io/badge/Language-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="Language: Rust">
+  <img src="https://img.shields.io/badge/Format-AppImage-green?style=flat-square&logo=linux" alt="AppImage">
+</p>
+
+<p align="center">
   An unofficial GTK/Libadwaita frontend for <a href="https://github.com/filips123/PWAsForFirefox">PWAsForFirefox</a>.
   <br>
   <sup>
