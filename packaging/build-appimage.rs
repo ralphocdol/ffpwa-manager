@@ -79,36 +79,36 @@ fn run() -> Result<()> {
         fetch(&tools, APPIMAGETOOL_URL, "appimagetool-x86_64.AppImage")?;
     }
 
-    let version = read_package_version(&root.join("Cargo.toml"))?;
-    let date = release_date()?;
-
-    let build = root.join("build");
-    fs::create_dir_all(&build)?;
-
-    let desktop_template =
-        fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
-    let metainfo_template =
-        fs::read_to_string(root.join("packaging").join(format!("{ID}.metainfo.xml")))?;
-
-    fs::write(
-        build.join(format!("{ID}.desktop")),
-        desktop_template.replace("@VERSION@", &version),
-    )?;
-    fs::write(
-        build.join(format!("{ID}.metainfo.xml")),
-        metainfo_template
-            .replace("@VERSION@", &version)
-            .replace("@DATE@", &date),
-    )?;
-
-    run_command(
-        Command::new("cargo").args(["build", "--release"]),
-        "cargo build --release",
-    )?;
-
     if update_tools {
       println!("Update tools completed.");
     } else {
+      let version = read_package_version(&root.join("Cargo.toml"))?;
+      let date = release_date()?;
+
+      let build = root.join("build");
+      fs::create_dir_all(&build)?;
+
+      let desktop_template =
+          fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
+      let metainfo_template =
+          fs::read_to_string(root.join("packaging").join(format!("{ID}.metainfo.xml")))?;
+
+      fs::write(
+          build.join(format!("{ID}.desktop")),
+          desktop_template.replace("@VERSION@", &version),
+      )?;
+      fs::write(
+          build.join(format!("{ID}.metainfo.xml")),
+          metainfo_template
+              .replace("@VERSION@", &version)
+              .replace("@DATE@", &date),
+      )?;
+
+      run_command(
+          Command::new("cargo").args(["build", "--release"]),
+          "cargo build --release",
+      )?;
+
       if want_standard {
           build_standard(&root, &build, &tools, &version)?;
       }
