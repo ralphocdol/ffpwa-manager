@@ -130,6 +130,7 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
     let desktop_file = build.join(format!("{ID}.desktop"));
     let icon_file = root.join("packaging").join(format!("{ID}.svg"));
     let path = prepend_path(tools)?;
+    let package_name = format!("FFPWA_Manager-{version}-standard-x86_64.AppImage");
 
     let mut deploy = Command::new(&linuxdeploy);
     deploy
@@ -164,7 +165,8 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
         .env("PATH", &path)
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
-        .env("LDAI_OUTPUT", format!("FFPWA_Manager-{version}-standard-x86_64.AppImage"))
+        .env("LDAI_OUTPUT", &package_name)
+        .env("LDAI_UPDATE_INFORMATION", format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))
         .arg("--appdir")
         .arg(&appdir)
         .args(["--output", "appimage"]);
@@ -175,6 +177,7 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
 
 /// Just the binary: GTK4 and libadwaita come from the system.
 fn build_bare(root: &Path, build: &Path, tools: &Path, version: &str) -> Result<()> {
+    let package_name = format!("FFPWA_Manager-{version}-bare-x86_64.AppImage");
     let appdir = build.join("AppDir-bare");
     remove_dir_if_exists(&appdir)?;
 
@@ -207,10 +210,12 @@ fn build_bare(root: &Path, build: &Path, tools: &Path, version: &str) -> Result<
     fs::copy(&icon, icons.join(format!("{ID}.svg")))?;
     fs::copy(&metainfo, metainfo_dir.join(format!("{ID}.metainfo.xml")))?;
 
-    let output = root.join(format!("FFPWA_Manager-{version}-bare-x86_64.AppImage"));
+    let output = root.join(&package_name);
     let mut tool = Command::new(tools.join("appimagetool-x86_64.AppImage"));
     tool.current_dir(root)
         .env("ARCH", "x86_64")
+        .arg("-u")
+        .arg(format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))
         .arg(&appdir)
         .arg(&output);
     run_command(&mut tool, "appimagetool")?;

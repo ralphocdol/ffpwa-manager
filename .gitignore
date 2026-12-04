@@ -3,3 +3,4 @@
 /tools
 /packaging/build-appimage
 *.AppImage
+*.zsync

@@ -71,11 +71,7 @@ chmod +x FFPWA_Manager-*.AppImage
 ./FFPWA_Manager-*.AppImage
 ```
 
-If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu). You can also run it without FUSE:
-
-```sh
-./FFPWA_Manager-*.AppImage --appimage-extract-and-run
-```
+If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu).
 
 ## Permissions
 Required permissions is because `firefoxpwa` needed it, `ffpwa-manager` just inherits them.
