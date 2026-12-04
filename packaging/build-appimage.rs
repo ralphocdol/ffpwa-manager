@@ -14,7 +14,7 @@ const BIN: &str = "ffpwa-manager";
 const LINUXDEPLOY_URL: &str =
     "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage";
 const GTK_PLUGIN_URL: &str =
-    "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh";
+    "https://raw.githubusercontent.com/ralphocdol/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh";
 const APPIMAGETOOL_URL: &str =
     "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
 
@@ -106,14 +106,17 @@ fn run() -> Result<()> {
         "cargo build --release",
     )?;
 
-    if want_standard {
-        build_standard(&root, &build, &tools, &version)?;
+    if update_tools {
+      println!("Update tools completed.");
+    } else {
+      if want_standard {
+          build_standard(&root, &build, &tools, &version)?;
+      }
+      if want_bare {
+          build_bare(&root, &build, &tools, &version)?;
+      }
+      println!("AppImage packaging completed.");
     }
-    if want_bare {
-        build_bare(&root, &build, &tools, &version)?;
-    }
-
-    println!("AppImage packaging completed.");
     Ok(())
 }
 
@@ -141,26 +144,26 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
         .arg("--desktop-file")
         .arg(&desktop_file)
         .arg("--icon-file")
-        .arg(&icon_file)
-        .args(["--plugin", "gtk"]);
+        .arg(&icon_file);
+        // .args(["--plugin", "gtk"]);
     run_command(&mut deploy, "linuxdeploy GTK plugin")?;
 
     // The plugin forces GTK_THEME, and libadwaita then skips its own stylesheet.
-    let hook = appdir.join("apprun-hooks/linuxdeploy-plugin-gtk.sh");
-    if hook.exists() {
-        let contents = fs::read_to_string(&hook)?;
-        let filtered = contents
-            .lines()
-            .filter(|line| !line.contains("export GTK_THEME"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let filtered = if contents.ends_with('\n') {
-            format!("{filtered}\n")
-        } else {
-            filtered
-        };
-        fs::write(hook, filtered)?;
-    }
+    // let hook = appdir.join("apprun-hooks/linuxdeploy-plugin-gtk.sh");
+    // if hook.exists() {
+    //     let contents = fs::read_to_string(&hook)?;
+    //     let filtered = contents
+    //         .lines()
+    //         .filter(|line| !line.contains("export GTK_THEME"))
+    //         .collect::<Vec<_>>()
+    //         .join("\n");
+    //     let filtered = if contents.ends_with('\n') {
+    //         format!("{filtered}\n")
+    //     } else {
+    //         filtered
+    //     };
+    //     fs::write(hook, filtered)?;
+    // }
 
     let metainfo_destination = appdir
         .join("usr/share/metainfo")

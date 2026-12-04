@@ -13,15 +13,6 @@ pub fn load_css() {
             font-size: 0.8em;
             font-weight: 700;
           }
-
-          .launch-button {
-              min-width: 20px;
-              min-height: 20px;
-          }
-
-          .launch-button image {
-              -gtk-icon-size: 12px;
-          }
         "
     );
 

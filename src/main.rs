@@ -11,23 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
-/// linuxdeploy's GTK plugin forces GTK_THEME=Adwaita:*, which makes libadwaita
-/// fall back to plain GTK styling. Undo that before GTK starts.
-fn undo_appimage_theme_override() {
-    if std::env::var_os("APPDIR").is_none() {
-        return;
-    }
-    let forced = std::env::var("GTK_THEME")
-        .map(|t| t.starts_with("Adwaita:"))
-        .unwrap_or(false);
-    if forced {
-        // SAFETY: called first thing in main, before any threads are started.
-        unsafe { std::env::remove_var("GTK_THEME") };
-    }
-}
-
 fn main() -> adw::glib::ExitCode {
-    undo_appimage_theme_override();
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
@@ -322,6 +306,8 @@ fn main() -> adw::glib::ExitCode {
                     &[
                       "Filip Štamcar (PWAsForFirefox)",
                       "Mozilla (Firefox)",
+                      "TheAssassin (linuxdeploy)",
+                      "Simon Peter (appimagetool)",
                     ],
                 );
 
