@@ -164,6 +164,7 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
         .env("PATH", &path)
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
+        .env("LDAI_OUTPUT", format!("FFPWA_Manager-{version}-standard-x86_64.AppImage"))
         .arg("--appdir")
         .arg(&appdir)
         .args(["--output", "appimage"]);

@@ -48,7 +48,7 @@ Each release has two AppImages. Both do the same thing; they differ in what they
 
 | | **Standard** | **Bare** |
 |---|---|---|
-| File name | `FFPWA_Manager-<version>-x86_64.AppImage` | `FFPWA_Manager-<version>-bare-x86_64.AppImage` |
+| File name | `FFPWA_Manager-<version>-standard-x86_64.AppImage` | `FFPWA_Manager-<version>-bare-x86_64.AppImage` |
 | Size | ~30 MB | a few MB |
 | GTK4 and libadwaita | Bundled inside | Uses the ones installed on your system |
 | Needs on your system | Nothing extra | GTK4 4.10+ and libadwaita 1.5+ |
