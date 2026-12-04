@@ -9,6 +9,8 @@ pub struct Settings {
     pub data_dir: Option<PathBuf>,
     /// firefoxpwa-connector executable. None = default location.
     pub connector: Option<PathBuf>,
+    /// Text size of this app in percent. None = 100% (follow the system as is).
+    pub text_scale: Option<u32>,
 }
 
 fn home() -> PathBuf {
@@ -62,6 +64,10 @@ impl Settings {
 
     pub fn connector_path(&self) -> PathBuf {
         self.connector.clone().unwrap_or_else(Self::default_connector)
+    }
+
+    pub fn text_scale_percent(&self) -> u32 {
+        self.text_scale.unwrap_or(100).clamp(50, 200)
     }
 
     fn load() -> Self {

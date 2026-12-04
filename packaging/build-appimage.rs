@@ -135,7 +135,6 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
     deploy
         .current_dir(root)
         .env("PATH", &path)
-        .env("DEPLOY_GTK_VERSION", "4")
         .env("NO_STRIP", "1")
         .arg("--appdir")
         .arg(&appdir)
@@ -144,26 +143,9 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
         .arg("--desktop-file")
         .arg(&desktop_file)
         .arg("--icon-file")
-        .arg(&icon_file);
-        // .args(["--plugin", "gtk"]);
+        .arg(&icon_file)
+        .args(["--plugin", "gtk"]);
     run_command(&mut deploy, "linuxdeploy GTK plugin")?;
-
-    // The plugin forces GTK_THEME, and libadwaita then skips its own stylesheet.
-    // let hook = appdir.join("apprun-hooks/linuxdeploy-plugin-gtk.sh");
-    // if hook.exists() {
-    //     let contents = fs::read_to_string(&hook)?;
-    //     let filtered = contents
-    //         .lines()
-    //         .filter(|line| !line.contains("export GTK_THEME"))
-    //         .collect::<Vec<_>>()
-    //         .join("\n");
-    //     let filtered = if contents.ends_with('\n') {
-    //         format!("{filtered}\n")
-    //     } else {
-    //         filtered
-    //     };
-    //     fs::write(hook, filtered)?;
-    // }
 
     let metainfo_destination = appdir
         .join("usr/share/metainfo")
@@ -180,7 +162,6 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
     output
         .current_dir(root)
         .env("PATH", &path)
-        .env("DEPLOY_GTK_VERSION", "4")
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
         .arg("--appdir")

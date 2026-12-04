@@ -12,12 +12,14 @@ use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
 fn main() -> adw::glib::ExitCode {
+    adw::gtk::gdk::set_allowed_backends("wayland");
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
 
     app.connect_activate(|app| {
         style::load_css();
+        style::apply_text_scale(settings::get().text_scale_percent());
         let (profiles, apps) = profiles::load();
         let profiles = Rc::new(RefCell::new(profiles));
         let apps = Rc::new(RefCell::new(apps));
@@ -276,6 +278,13 @@ fn main() -> adw::glib::ExitCode {
             }
         });
         app.add_action(&ffpwa);
+
+        let text_size = adw::gio::SimpleAction::new("text-size", None);
+        text_size.connect_activate({
+            let window = window.clone();
+            move |_, _| ui::font_scale_dialog::present(&window)
+        });
+        app.add_action(&text_size);
 
         let about = adw::gio::SimpleAction::new("about", None);
         about.connect_activate({

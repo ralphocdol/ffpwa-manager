@@ -87,6 +87,7 @@ impl Content {
         // Main menu, top-right
         let menu = gtk::gio::Menu::new();
         let prefs_section = gtk::gio::Menu::new();
+        prefs_section.append(Some("Appearance"), Some("app.text-size"));
         prefs_section.append(Some("FirefoxPWA Settings"), Some("app.firefoxpwa"));
         let about_section = gtk::gio::Menu::new();
         about_section.append(Some("About FFPWA Manager"), Some("app.about"));
