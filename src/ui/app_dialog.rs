@@ -384,7 +384,7 @@ fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
 
 /// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there
 fn icon_data_url(bytes: &[u8]) -> Result<String, &'static str> {
-    const MAX_BYTES: usize = 1_000_000;
+    const MAX_BYTES: usize = 500_000;
     if bytes.len() > MAX_BYTES {
         return Err("That image is too large (1 MB at most)");
     }
