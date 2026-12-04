@@ -7,6 +7,7 @@ use url::Url;
 pub struct Detected {
     pub document_url: String,
     pub manifest_url: String,
+    pub icon: Option<Vec<u8>>,
     /// The manifest's own values (used to decide what is sent as null)
     pub name: Option<String>,
     pub description: Option<String>,
@@ -148,6 +149,59 @@ fn string_list(manifest: &Value, key: &str) -> Vec<String> {
     }
 }
 
+fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
+    let mut resp = agent
+        .get(url)
+        .header("User-Agent", UA)
+        .call()
+        .map_err(|e| e.to_string())?;
+    resp.body_mut().read_to_vec().map_err(|e| e.to_string())
+}
+
+/// Download an image for the icon preview
+pub fn fetch_image(input: &str) -> Result<Vec<u8>, String> {
+    let url = Url::parse(input.trim()).map_err(|_| "Not a valid address".to_string())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("Only http and https addresses work".into());
+    }
+    fetch_bytes(&agent(), url.as_str())
+}
+
+/// The biggest icon the manifest lists, ignoring monochrome-only ones
+fn best_icon_url(manifest: &Value, manifest_url: &Url) -> Option<Url> {
+    let mut best: Option<(u32, Url)> = None;
+
+    for icon in manifest["icons"].as_array()? {
+        let purpose = icon["purpose"].as_str().unwrap_or("any");
+        if !purpose.is_empty() && purpose.split_whitespace().all(|p| p == "monochrome") {
+            continue;
+        }
+        let Some(src) = icon["src"].as_str() else { continue };
+        let Ok(url) = manifest_url.join(src) else { continue };
+
+        // "192x192 512x512" -> 512, "any" (scalable) -> 512
+        let size = icon["sizes"]
+            .as_str()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(|s| {
+                if s.eq_ignore_ascii_case("any") {
+                    512
+                } else {
+                    s.split(['x', 'X']).next().and_then(|w| w.parse().ok()).unwrap_or(0)
+                }
+            })
+            .max()
+            .unwrap_or(0);
+
+        if best.as_ref().map_or(true, |(b, _)| size > *b) {
+            best = Some((size, url));
+        }
+    }
+
+    best.map(|(_, url)| url)
+}
+
 pub fn detect(input: &str) -> Result<Detected, String> {
     let input = input.trim();
     if input.is_empty() {
@@ -185,9 +239,14 @@ pub fn detect(input: &str) -> Result<Detected, String> {
             .map(str::to_string)
     };
 
+    // Best effort: a missing icon just means the preview keeps its placeholder
+    let icon = best_icon_url(&manifest, &manifest_url)
+        .and_then(|url| fetch_bytes(&agent, url.as_str()).ok());
+
     Ok(Detected {
         document_url: base.to_string(),
         manifest_url: manifest_url.to_string(),
+        icon,
         name: text("name").or_else(|| text("short_name")),
         description: text("description"),
         categories: string_list(&manifest, "categories"),

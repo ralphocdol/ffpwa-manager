@@ -12,7 +12,6 @@ use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
 fn main() -> adw::glib::ExitCode {
-    adw::gtk::gdk::set_allowed_backends("wayland");
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
@@ -170,7 +169,6 @@ fn main() -> adw::glib::ExitCode {
         let add_webapp = adw::gio::SimpleAction::new("add-webapp", None);
         add_webapp.connect_activate({
             let profiles = Rc::clone(&profiles);
-            let selected = Rc::clone(&selected);
             let reload = Rc::clone(&reload);
             let window = window.clone();
             move |_, _| {
@@ -179,12 +177,11 @@ fn main() -> adw::glib::ExitCode {
                     .iter()
                     .map(|p| (p.ulid.clone(), p.display_name()))
                     .collect();
-                let preselect = selected.borrow().as_ref().map(|p| p.ulid.clone());
                 let reload = Rc::clone(&reload);
 
                 ui::app_dialog::present(
                     &window,
-                    ui::app_dialog::Target::Add { profiles: list, preselect },
+                    ui::app_dialog::Target::Add { profiles: list },
                     move |profile| {
                       // Row 0 is "All Apps", profiles start at 1
                       let (loaded, _) = profiles::load();

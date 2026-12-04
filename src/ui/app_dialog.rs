@@ -3,6 +3,7 @@ use adw::prelude::*;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use crate::connector::{self, SiteInstall, SiteUpdate};
 use crate::detect::{self, Detected};
@@ -61,7 +62,6 @@ pub enum Target<'a> {
     Edit { app: &'a App, profile_name: &'a str },
     Add {
         profiles: Vec<(String, String)>,
-        preselect: Option<String>,
     },
 }
 
@@ -79,7 +79,6 @@ struct Form {
 
 impl Form {
     fn new(app: Option<&App>) -> Self {
-        // When adding, blank optional fields fall back to the manifest
         let optional = if app.is_some() { "" } else { " (optional)" };
         Self {
             name_row: entry(
@@ -94,7 +93,7 @@ impl Form {
                 &app.map(|a| a.start_url()).unwrap_or_default(),
             ),
             icon_row: entry(
-                &format!("Icon URL{optional}"),
+                &format!("Icon URL Override{optional}"),
                 &app.map(|a| a.icon_url()).unwrap_or_default(),
             ),
             login_row: switch(
@@ -111,7 +110,6 @@ impl Form {
     }
 }
 
-/// Widgets that only exist when adding
 struct AddForm {
     url_row: adw::EntryRow,
     detect_btn: gtk::Button,
@@ -119,12 +117,11 @@ struct AddForm {
     profile_row: adw::ComboRow,
     new_profile_row: adw::EntryRow,
     profiles: Vec<(String, String)>,
-    /// Position of "+ New Profile" in the picker (always first)
     new_index: u32,
 }
 
 impl AddForm {
-    fn new(profiles: Vec<(String, String)>, preselect: Option<String>) -> Self {
+    fn new(profiles: Vec<(String, String)>) -> Self {
         let url_row = entry("Website address", "");
         let detect_btn = gtk::Button::builder()
             .icon_name("system-search-symbolic")
@@ -144,13 +141,6 @@ impl AddForm {
             .title("Profile")
             .model(&gtk::StringList::new(&labels))
             .build();
-
-        // New profile unless we were opened from a specific profile
-        let start = preselect
-            .and_then(|id| profiles.iter().position(|(u, _)| *u == id))
-            .map(|i| i as u32 + 1)
-            .unwrap_or(new_index);
-        profile_row.set_selected(start);
 
         let new_profile_row = entry("New profile name", "");
         new_profile_row.set_visible(profile_row.selected() == new_index);
@@ -183,6 +173,297 @@ impl AddForm {
         group.add(&self.new_profile_row);
         group
     }
+}
+
+enum DefaultIcon {
+    Theme(String),
+    Texture(gtk::gdk::Texture),
+}
+
+struct Preview {
+    root: gtk::Box,
+    icon: gtk::Image,
+    default_icon: RefCell<DefaultIcon>,
+    showing_override: Cell<bool>,
+    generation: Cell<u32>,
+}
+
+impl Preview {
+    fn new(app: Option<&App>, form: &Form, address: Option<&adw::EntryRow>) -> Rc<Self> {
+        let default_icon = match app {
+            // Installed apps have their icon registered in the icon theme under this name
+            Some(app) => DefaultIcon::Theme(format!("FFPWA-{}", app.ulid)),
+            None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
+        };
+
+        let icon = gtk::Image::builder()
+            .pixel_size(48)
+            .valign(gtk::Align::Center)
+            .margin_start(14)
+            .build();
+
+        let name = gtk::Label::builder()
+            .halign(gtk::Align::Start)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(20)
+            .css_classes(["heading"])
+            .build();
+
+        let subtitle = gtk::Label::builder()
+            .halign(gtk::Align::Start)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(24)
+            .css_classes(["dim-label", "caption"])
+            .build();
+
+        let text = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .margin_end(14)
+            .build();
+        text.append(&name);
+        text.append(&subtitle);
+
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .height_request(84)
+            .css_classes(["card"])
+            .build();
+        root.append(&icon);
+        root.append(&text);
+
+        let show_name = {
+            let name = name.clone();
+            move |text: &str| {
+                let text = text.trim();
+                name.set_text(if text.is_empty() { "New web app" } else { text });
+            }
+        };
+        show_name(&form.name_row.text());
+        form.name_row.connect_changed(move |row| show_name(&row.text()));
+
+        match (app, address) {
+            (Some(app), _) => subtitle.set_text(&app.url()),
+            (None, Some(url_row)) => {
+                subtitle.set_text(&url_row.text());
+                let subtitle = subtitle.clone();
+                url_row.connect_changed(move |row| subtitle.set_text(&row.text()));
+            }
+            _ => {}
+        }
+
+        let preview = Rc::new(Self {
+            root,
+            icon,
+            default_icon: RefCell::new(default_icon),
+            showing_override: Cell::new(false),
+            generation: Cell::new(0),
+        });
+        preview.show_default();
+
+        // Follow the Icon URL field once typing pauses
+        let initial = form.icon_row.text().to_string();
+        form.icon_row.connect_changed({
+            let preview = Rc::clone(&preview);
+            move |row| preview.icon_url_changed(row.text().trim().to_string(), initial.clone())
+        });
+
+        preview
+    }
+
+    fn show_default(&self) {
+        self.showing_override.set(false);
+        match &*self.default_icon.borrow() {
+            DefaultIcon::Theme(name) => self.icon.set_icon_name(Some(name)),
+            DefaultIcon::Texture(texture) => self.icon.set_paintable(Some(texture)),
+        }
+    }
+
+    fn show_broken(&self) {
+        self.showing_override.set(true);
+        self.icon.set_icon_name(Some("image-missing-symbolic"));
+    }
+
+    fn set_default_from_bytes(&self, bytes: Option<&[u8]>) {
+        let texture =
+            bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from(b)).ok());
+        *self.default_icon.borrow_mut() = match texture {
+            Some(texture) => DefaultIcon::Texture(texture),
+            None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
+        };
+        if !self.showing_override.get() {
+            self.show_default();
+        }
+    }
+
+    fn icon_url_changed(self: &Rc<Self>, url: String, initial: String) {
+        let generation = self.generation.get().wrapping_add(1);
+        self.generation.set(generation);
+
+        if url.is_empty() || url == initial {
+            self.show_default();
+            return;
+        }
+
+        if url.starts_with("data:") {
+            let texture = decode_data_url(&url).and_then(|bytes| {
+                gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from_owned(bytes)).ok()
+            });
+            match texture {
+                Some(texture) => {
+                    self.showing_override.set(true);
+                    self.icon.set_paintable(Some(&texture));
+                }
+                None => self.show_broken(),
+            }
+            return;
+        }
+
+        let preview = Rc::clone(self);
+        adw::glib::timeout_add_local_once(Duration::from_millis(700), move || {
+            // Typing went on in the meantime
+            if preview.generation.get() != generation {
+                return;
+            }
+            adw::glib::spawn_future_local(async move {
+                let result = adw::gio::spawn_blocking(move || detect::fetch_image(&url)).await;
+                // The field changed while downloading
+                if preview.generation.get() != generation {
+                    return;
+                }
+                match result {
+                    Ok(Ok(bytes)) => {
+                        match gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from_owned(bytes)) {
+                            Ok(texture) => {
+                                preview.showing_override.set(true);
+                                preview.icon.set_paintable(Some(&texture));
+                            }
+                            Err(_) => preview.show_broken(),
+                        }
+                    }
+                    _ => preview.show_broken(),
+                }
+            });
+        });
+    }
+}
+
+/// Decode the bytes inside a data: URL (base64 or percent-encoded)
+fn decode_data_url(url: &str) -> Option<Vec<u8>> {
+    let rest = url.strip_prefix("data:")?;
+    let (header, payload) = rest.split_once(',')?;
+    if header.ends_with(";base64") {
+        Some(adw::glib::base64_decode(payload))
+    } else {
+        adw::glib::Uri::unescape_string(payload, None).map(|s| s.as_bytes().to_vec())
+    }
+}
+
+/// The image type, judged from the first bytes (the file name can lie)
+fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(&[0, 0, 1, 0]) {
+        Some("image/x-icon")
+    } else {
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_lowercase();
+        head.contains("<svg").then_some("image/svg+xml")
+    }
+}
+
+/// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there
+fn icon_data_url(bytes: &[u8]) -> Result<String, &'static str> {
+    const MAX_BYTES: usize = 1_000_000;
+    if bytes.len() > MAX_BYTES {
+        return Err("That image is too large (1 MB at most)");
+    }
+    let mime = sniff_image_type(bytes)
+        .ok_or("That doesn't look like a PNG, JPEG, GIF, WebP, ICO or SVG image")?;
+    Ok(format!("data:{mime};base64,{}", adw::glib::base64_encode(bytes)))
+}
+
+/// A file button next to the Icon URL field
+fn add_icon_file_button(icon_row: &adw::EntryRow, banner: &adw::Banner) {
+    let button = gtk::Button::builder()
+        .icon_name("document-open-symbolic")
+        .tooltip_text("Use a local image")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    icon_row.add_suffix(&button);
+
+    button.connect_clicked({
+        let icon_row = icon_row.clone();
+        let banner = banner.clone();
+        move |btn| {
+            let images = gtk::FileFilter::new();
+            images.set_name(Some("Images"));
+            for mime in [
+                "image/png",
+                "image/jpeg",
+                "image/gif",
+                "image/webp",
+                "image/svg+xml",
+                "image/x-icon",
+                "image/vnd.microsoft.icon",
+            ] {
+                images.add_mime_type(mime);
+            }
+            let filters = adw::gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&images);
+
+            let chooser = gtk::FileDialog::builder()
+                .title("Choose an icon")
+                .filters(&filters)
+                .build();
+
+            let window = btn.root().and_downcast::<gtk::Window>();
+            let icon_row = icon_row.clone();
+            let banner = banner.clone();
+            adw::glib::spawn_future_local(async move {
+                let fail = |message: &str| {
+                    banner.set_title(message);
+                    banner.set_button_label(None);
+                    banner.set_revealed(true);
+                };
+
+                let file = match chooser.open_future(window.as_ref()).await {
+                    Ok(file) => file,
+                    Err(e) => {
+                        // Closing the chooser isn't an error worth showing
+                        if !e.matches(gtk::DialogError::Dismissed)
+                            && !e.matches(gtk::DialogError::Cancelled)
+                        {
+                            fail(&format!("Could not open the file chooser: {e}"));
+                        }
+                        return;
+                    }
+                };
+
+                match file.load_contents_future().await {
+                    Ok((bytes, _)) => match icon_data_url(&bytes) {
+                        Ok(url) => {
+                            banner.set_revealed(false);
+                            icon_row.set_text(&url);
+                        }
+                        Err(message) => fail(message),
+                    },
+                    Err(e) => fail(&format!("Could not read the file: {e}")),
+                }
+            });
+        }
+    });
 }
 
 /// Edit only: read-only ID with a copy button, and the profile it belongs to
@@ -232,11 +513,12 @@ pub fn present(
 
     let (edit_app, profile_name, add_args) = match target {
         Target::Edit { app, profile_name } => (Some(app), profile_name, None),
-        Target::Add { profiles, preselect } => (None, "", Some((profiles, preselect))),
+        Target::Add { profiles } => (None, "", Some(profiles)),
     };
 
     let form = Rc::new(Form::new(edit_app));
-    let add = add_args.map(|(profiles, preselect)| AddForm::new(profiles, preselect));
+    let add = add_args.map(|profiles| AddForm::new(profiles));
+    let preview = Preview::new(edit_app, &form, add.as_ref().map(|a| &a.url_row));
 
     let details = adw::PreferencesGroup::new();
     details.add(&form.name_row);
@@ -262,7 +544,7 @@ pub fn present(
     if let Some(add) = &add {
         left.append(&add.site_group());
     }
-    left.append(&details);
+    left.append(&preview.root);
     left.append(&links);
 
     let right = gtk::Box::builder()
@@ -271,9 +553,11 @@ pub fn present(
         .hexpand(true)
         .valign(gtk::Align::Start)
         .build();
+
+    right.append(&details);
     match (edit_app, &add) {
-        (Some(app), _) => right.append(&edit_info_group(app, profile_name)),
-        (None, Some(add)) => right.append(&add.profile_group()),
+        (Some(app), _) => left.append(&edit_info_group(app, profile_name)),
+        (None, Some(add)) => left.append(&add.profile_group()),
         _ => {}
     }
     right.append(&options);
@@ -297,6 +581,7 @@ pub fn present(
         .build();
 
     let banner = adw::Banner::builder().use_markup(false).build();
+    add_icon_file_button(&form.icon_row, &banner);
 
     let cancel = gtk::Button::with_label("Close");
 
@@ -341,7 +626,7 @@ pub fn present(
 
     match (edit_app, add) {
         (Some(app), _) => wire_edit(&dialog, &header, &banner, &form, app, on_done),
-        (None, Some(add)) => wire_add(&dialog, &header, &banner, &form, add, on_done),
+        (None, Some(add)) => wire_add(&dialog, &header, &banner, &form, &preview, add, on_done),
         _ => {}
     }
 
@@ -609,6 +894,7 @@ fn wire_add(
     header: &adw::HeaderBar,
     banner: &adw::Banner,
     form: &Rc<Form>,
+    preview: &Rc<Preview>,
     add: AddForm,
     on_done: Rc<dyn Fn(String)>,
 ) {
@@ -683,6 +969,7 @@ fn wire_add(
         let detect_btn = detect_btn.clone();
         let banner = banner.clone();
         let form = Rc::clone(form);
+        let preview = Rc::clone(preview);
         let detected = Rc::clone(&detected);
         move || {
             let input = url_row.text().to_string();
@@ -693,6 +980,7 @@ fn wire_add(
             let detect_btn = detect_btn.clone();
             let banner = banner.clone();
             let form = Rc::clone(&form);
+            let preview = Rc::clone(&preview);
             let detected = Rc::clone(&detected);
             adw::glib::spawn_future_local(async move {
                 let result = adw::gio::spawn_blocking(move || detect::detect(&input)).await;
@@ -717,6 +1005,7 @@ fn wire_add(
                         );
                         form.cats.set_values(found.categories.clone());
                         form.keys.set_values(found.keywords.clone());
+                        preview.set_default_from_bytes(found.icon.as_deref());
                         *detected.borrow_mut() = Some(found);
                     }
                     Ok(Err(e)) => {
