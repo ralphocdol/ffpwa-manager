@@ -37,15 +37,8 @@
 ![Edit Web App](docs/screenshots/edit-webapp.png)
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
-## Permissions
-Required permissions is because `firefoxpwa` needed it `ffpwa-manager` just inherits them.
-| Directory | Reason | Permission | Needed |
-| --------- | ------ | ---------- | ------ |
-| ~/.local/share/firefoxpwa | `firefoxpwa`'s config, profiles, runtime. Depends on `FFPWA_USERDATA`  | Read & Write | yes |
-| ~/.local/share/icons | Web app icons | Read & Write | yes |
-| ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes |
-| ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional |
-| ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional |
+## Known Issues
+- Sandbox with [Bubblewrap](https://github.com/containers/bubblewrap) using [AppManager](https://github.com/kem-a/AppManager) would make the font scale larger. You can scale it down in Appearance settings in FFFPWA Manager
 
 ## Downloads
 
@@ -83,6 +76,16 @@ If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ub
 ```sh
 ./FFPWA_Manager-*.AppImage --appimage-extract-and-run
 ```
+
+## Permissions
+Required permissions is because `firefoxpwa` needed it, `ffpwa-manager` just inherits them.
+| Directory | Reason | Permission | Needed |
+| --------- | ------ | ---------- | ------ |
+| ~/.local/share/firefoxpwa | `firefoxpwa`'s config, profiles, runtime. Depends on `FFPWA_USERDATA`  | Read & Write | yes |
+| ~/.local/share/icons | Web app icons | Read & Write | yes |
+| ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes |
+| ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional |
+| ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional |
 
 ## Building
 
