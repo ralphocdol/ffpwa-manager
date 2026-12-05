@@ -28,7 +28,7 @@
   An unofficial GTK/Libadwaita frontend for <a href="https://github.com/filips123/PWAsForFirefox">PWAsForFirefox</a>.
   <br>
   <sup>
-    It is not affiliated with, endorsed by, or connected to <b>PWAsForFirefox</b> or its maintainers.
+    This is not affiliated with, endorsed by, or connected to <b>PWAsForFirefox</b> or its maintainers.
   </sup>
 </p>
 
