@@ -193,7 +193,7 @@ impl Preview {
         let default_icon = match app {
             // Installed apps have their icon registered in the icon theme under this name
             Some(app) => DefaultIcon::Theme(format!("FFPWA-{}", app.ulid)),
-            None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
+            None => DefaultIcon::Theme("web-browser-symbolic".to_string()),
         };
 
         let icon = gtk::Image::builder()
