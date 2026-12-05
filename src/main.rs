@@ -119,7 +119,7 @@ fn main() -> adw::glib::ExitCode {
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("FFPWA Manager")
-            .width_request(600)
+            .width_request(360)
             .default_width(1250)
             .default_height(710)
             .content(&split)

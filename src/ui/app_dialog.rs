@@ -739,6 +739,7 @@ fn wire_edit(
         .label(mode("all").short)
         .menu_model(&menu)
         .css_classes(["suggested-action"])
+        .can_shrink(true)
         .build();
     header.pack_end(&apply);
 
