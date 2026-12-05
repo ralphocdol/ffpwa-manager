@@ -39,17 +39,12 @@ impl Content {
             .vexpand(true)
             .build();
 
-
         let title = gtk::Label::builder()
             .css_classes(["title-2"])
             .halign(gtk::Align::Start)
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .max_width_chars(80)
-            .margin_top(12)
-            .margin_bottom(4)
-            .margin_start(18)
-            .margin_end(18)
             .build();
 
         let description = gtk::Label::builder()
@@ -57,17 +52,24 @@ impl Content {
             .wrap(true)
             .lines(3)
             .ellipsize(gtk::pango::EllipsizeMode::End)
-            .margin_bottom(6)
-            .margin_start(18)
-            .margin_end(80)
             .css_classes(["dimmed"])
             .build();
+
+        let profile = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .margin_start(24)
+            .margin_end(80)
+            .margin_top(4)
+            .margin_bottom(6)
+            .build();
+        profile.append(&title);
+        profile.append(&description);
 
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
-        body.append(&title);
-        body.append(&description);
+        body.append(&profile);
         body.append(&scroll);
 
         let toolbar = adw::ToolbarView::new();
