@@ -265,7 +265,7 @@ impl Preview {
         };
 
         let icon = gtk::Image::builder()
-            .pixel_size(48)
+            .pixel_size(64)
             .valign(gtk::Align::Center)
             .margin_start(14)
             .build();
@@ -291,6 +291,7 @@ impl Preview {
             .spacing(2)
             .valign(gtk::Align::Center)
             .hexpand(true)
+            .margin_start(8)
             .margin_end(14)
             .build();
         text.append(&name);
@@ -299,7 +300,7 @@ impl Preview {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(12)
-            .height_request(84)
+            .height_request(92)
             .css_classes(["card"])
             .build();
         root.append(&icon);
