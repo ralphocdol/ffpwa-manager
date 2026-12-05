@@ -9,6 +9,7 @@ use crate::connector::{self, SiteInstall, SiteUpdate};
 use crate::detect::{self, Detected};
 use crate::profiles::App;
 use crate::ui::category_picker::TagPicker;
+use crate::ui::util::first_icon;
 
 struct Mode {
     id: &'static str,
@@ -75,12 +76,49 @@ struct Form {
     icon_row: adw::EntryRow,
     login_row: adw::SwitchRow,
     browser_row: adw::SwitchRow,
+    icon_file_btn: gtk::Button,
+    icon_clear_btn: gtk::Button,
+    icon_data: RefCell<Option<String>>,
 }
 
 impl Form {
     fn new(app: Option<&App>) -> Self {
         let optional = if app.is_some() { "" } else { " (optional)" };
-        Self {
+
+        let saved_icon = app.map(|a| a.icon_url()).unwrap_or_default();
+        let icon_is_data = saved_icon.starts_with("data:");
+
+        let icon_row = entry(
+            &format!("Icon URL Override{optional}"),
+            if icon_is_data { "" } else { saved_icon.as_str() },
+        );
+
+        // Both buttons live in this row, next to each other
+        let icon_clear_btn = gtk::Button::builder()
+            .icon_name(first_icon(&[
+                "edit-clear-symbolic",
+                "edit-delete-symbolic",
+                "window-close-symbolic",
+            ]))
+            .tooltip_text("Remove the embedded image")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .visible(false)
+            .build();
+        icon_row.add_suffix(&icon_clear_btn);
+
+        let icon_file_btn = gtk::Button::builder()
+            .icon_name(first_icon(&[
+              "image-x-generic-symbolic",
+              "document-new-symbolic",
+            ]))
+            .tooltip_text("Use an embedded image")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        icon_row.add_suffix(&icon_file_btn);
+
+        let form = Self {
             name_row: entry(
                 if app.is_some() { "Name" } else { "Name (required)" },
                 &app.map(|a| a.display_name()).unwrap_or_default(),
@@ -92,10 +130,7 @@ impl Form {
                 &format!("Start URL{optional}"),
                 &app.map(|a| a.start_url()).unwrap_or_default(),
             ),
-            icon_row: entry(
-                &format!("Icon URL Override{optional}"),
-                &app.map(|a| a.icon_url()).unwrap_or_default(),
-            ),
+            icon_row,
             login_row: switch(
                 "Launch on system login",
                 "Start this web app when you log in",
@@ -106,7 +141,40 @@ impl Form {
                 "Start this web app when the browser starts",
                 app.is_some_and(|a| a.launch_on_browser()),
             ),
+            icon_file_btn,
+            icon_clear_btn,
+            icon_data: RefCell::new(None),
+        };
+
+        if icon_is_data {
+            form.set_icon_data(saved_icon);
         }
+        form
+    }
+
+    /// The icon URL as it should be sent: the stored data: URI, or what is typed
+    fn icon_url(&self) -> String {
+        match &*self.icon_data.borrow() {
+            Some(uri) => uri.clone(),
+            None => self.icon_row.text().trim().to_string(),
+        }
+    }
+
+    /// Use an embedded image: remember the data: URI, show a short placeholder and lock the field
+    fn set_icon_data(&self, uri: String) {
+        let kb = uri.len() / 1024;
+        *self.icon_data.borrow_mut() = Some(uri);
+        self.icon_row.set_text(&format!("Embedded image ({kb} KB)"));
+        self.icon_row.set_editable(false);
+        self.icon_clear_btn.set_visible(true);
+    }
+
+    /// Back to a normal, editable, empty field
+    fn clear_icon(&self) {
+        *self.icon_data.borrow_mut() = None;
+        self.icon_row.set_editable(true);
+        self.icon_clear_btn.set_visible(false);
+        self.icon_row.set_text("");
     }
 }
 
@@ -189,7 +257,7 @@ struct Preview {
 }
 
 impl Preview {
-    fn new(app: Option<&App>, form: &Form, address: Option<&adw::EntryRow>) -> Rc<Self> {
+    fn new(app: Option<&App>, form: &Rc<Form>, address: Option<&adw::EntryRow>) -> Rc<Self> {
         let default_icon = match app {
             // Installed apps have their icon registered in the icon theme under this name
             Some(app) => DefaultIcon::Theme(format!("FFPWA-{}", app.ulid)),
@@ -267,10 +335,11 @@ impl Preview {
         preview.show_default();
 
         // Follow the Icon URL field once typing pauses
-        let initial = form.icon_row.text().to_string();
+        let initial = form.icon_url();
         form.icon_row.connect_changed({
             let preview = Rc::clone(&preview);
-            move |row| preview.icon_url_changed(row.text().trim().to_string(), initial.clone())
+            let form = Rc::clone(form);
+            move |_| preview.icon_url_changed(form.icon_url(), initial.clone())
         });
 
         preview
@@ -386,25 +455,37 @@ fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
 fn icon_data_url(bytes: &[u8]) -> Result<String, &'static str> {
     const MAX_BYTES: usize = 500_000;
     if bytes.len() > MAX_BYTES {
-        return Err("That image is too large (1 MB at most)");
+        return Err("That image is too large (500 KB at most)");
     }
     let mime = sniff_image_type(bytes)
         .ok_or("That doesn't look like a PNG, JPEG, GIF, WebP, ICO or SVG image")?;
     Ok(format!("data:{mime};base64,{}", adw::glib::base64_encode(bytes)))
 }
 
-/// A file button next to the Icon URL field
-fn add_icon_file_button(icon_row: &adw::EntryRow, banner: &adw::Banner) {
-    let button = gtk::Button::builder()
-        .icon_name("document-open-symbolic")
-        .tooltip_text("Use a local image")
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
-        .build();
-    icon_row.add_suffix(&button);
+/// The clear button, plus a guard for pasted data: URIs (a long line freezes the text field)
+fn wire_icon_field(form: &Rc<Form>) {
+    form.icon_clear_btn.connect_clicked({
+        let form = Rc::clone(form);
+        move |_| form.clear_icon()
+    });
 
-    button.connect_clicked({
-        let icon_row = icon_row.clone();
+    form.icon_row.connect_changed({
+        let form = Rc::clone(form);
+        move |row| {
+            if form.icon_data.borrow().is_some() {
+                return; // already an embedded image
+            }
+            let text = row.text();
+            if text.starts_with("data:") && text.len() > 256 {
+                form.set_icon_data(text.trim().to_string());
+            }
+        }
+    });
+}
+
+fn wire_icon_file_button(form: &Rc<Form>, banner: &adw::Banner) {
+    form.icon_file_btn.connect_clicked({
+        let form = Rc::clone(form);
         let banner = banner.clone();
         move |btn| {
             let images = gtk::FileFilter::new();
@@ -429,7 +510,7 @@ fn add_icon_file_button(icon_row: &adw::EntryRow, banner: &adw::Banner) {
                 .build();
 
             let window = btn.root().and_downcast::<gtk::Window>();
-            let icon_row = icon_row.clone();
+            let form = Rc::clone(&form);
             let banner = banner.clone();
             adw::glib::spawn_future_local(async move {
                 let fail = |message: &str| {
@@ -455,7 +536,7 @@ fn add_icon_file_button(icon_row: &adw::EntryRow, banner: &adw::Banner) {
                     Ok((bytes, _)) => match icon_data_url(&bytes) {
                         Ok(url) => {
                             banner.set_revealed(false);
-                            icon_row.set_text(&url);
+                            form.set_icon_data(url);
                         }
                         Err(message) => fail(message),
                     },
@@ -518,6 +599,7 @@ pub fn present(
 
     let form = Rc::new(Form::new(edit_app));
     let add = add_args.map(|profiles| AddForm::new(profiles));
+    wire_icon_field(&form);
     let preview = Preview::new(edit_app, &form, add.as_ref().map(|a| &a.url_row));
 
     let details = adw::PreferencesGroup::new();
@@ -581,7 +663,7 @@ pub fn present(
         .build();
 
     let banner = adw::Banner::builder().use_markup(false).build();
-    add_icon_file_button(&form.icon_row, &banner);
+    wire_icon_file_button(&form, &banner);
 
     let cancel = gtk::Button::with_label("Close");
 
@@ -827,7 +909,7 @@ fn wire_edit(
                 name: opt(&form.name_row.text()),
                 description: opt(&form.desc_row.text()),
                 start_url: opt(&form.start_row.text()),
-                icon_url: opt(&form.icon_row.text()),
+                icon_url: opt(&form.icon_url()),
                 categories: custom_or_none(form.cats.values(), &manifest_cats),
                 keywords: custom_or_none(form.keys.values(), &manifest_keys),
                 launch_on_login: form.login_row.is_active(),
@@ -1086,7 +1168,7 @@ fn wire_add(
                 name,
                 description,
                 start_url: opt(&form.start_row.text()),
-                icon_url: opt(&form.icon_row.text()),
+                icon_url: opt(&form.icon_url()),
                 categories: custom_or_none(form.cats.values(), manifest_cats),
                 keywords: custom_or_none(form.keys.values(), manifest_keys),
                 profile: String::new(), // filled in below
