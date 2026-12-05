@@ -106,9 +106,15 @@ fn main() -> adw::glib::ExitCode {
             sidebar.list.select_row(Some(&first));
         }
 
-        let split = adw::NavigationSplitView::new();
+        let split = adw::OverlaySplitView::new();
         split.set_sidebar(Some(&sidebar.page));
         split.set_content(Some(&content.page));
+
+        split
+            .bind_property("show-sidebar", &content.sidebar_toggle, "active")
+            .sync_create()
+            .bidirectional()
+            .build();
 
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -118,6 +124,34 @@ fn main() -> adw::glib::ExitCode {
             .default_height(710)
             .content(&split)
             .build();
+
+        // Narrow window: the sidebar overlays the content instead of sitting beside it
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            700.0,
+            adw::LengthUnit::Sp,
+        ));
+        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        window.add_breakpoint(narrow);
+
+        // In overlay mode, picking a profile closes the sidebar again
+        sidebar.list.connect_row_activated({
+            let split = split.clone();
+            move |_, _| {
+                if split.is_collapsed() {
+                    split.set_show_sidebar(false);
+                }
+            }
+        });
+
+        // F9 shows and hides the sidebar
+        let toggle_sidebar = adw::gio::SimpleAction::new("toggle-sidebar", None);
+        toggle_sidebar.connect_activate({
+            let split = split.clone();
+            move |_, _| split.set_show_sidebar(!split.shows_sidebar())
+        });
+        app.add_action(&toggle_sidebar);
+        app.set_accels_for_action("app.toggle-sidebar", &["F9"]);
 
         // Edit profile
         content.edit_button.connect_clicked({

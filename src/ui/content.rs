@@ -5,10 +5,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::profiles::App;
+use crate::ui::util::first_icon;
 
 #[derive(Clone)]
 pub struct Content {
-    pub page: adw::NavigationPage,
+    pub page: adw::ToolbarView,
+    pub sidebar_toggle: gtk::ToggleButton,
     pub edit_button: gtk::Button,
     grid: gtk::FlowBox,
     title: gtk::Label,
@@ -41,12 +43,13 @@ impl Content {
         let title = gtk::Label::builder()
             .css_classes(["title-2"])
             .halign(gtk::Align::Start)
-            .hexpand(false)
-            .wrap(false)
+            .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(40)
-            .margin_start(12)
-            .margin_end(12)
+            .max_width_chars(80)
+            .margin_top(12)
+            .margin_bottom(4)
+            .margin_start(18)
+            .margin_end(18)
             .build();
 
         let description = gtk::Label::builder()
@@ -56,13 +59,14 @@ impl Content {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_bottom(6)
             .margin_start(18)
-            .margin_end(18)
+            .margin_end(80)
             .css_classes(["dimmed"])
             .build();
 
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
+        body.append(&title);
         body.append(&description);
         body.append(&scroll);
 
@@ -103,17 +107,25 @@ impl Content {
 
         let header = adw::HeaderBar::new();
         header.set_show_title(false);
-        header.pack_start(&title);
+        let sidebar_toggle = gtk::ToggleButton::builder()
+            .icon_name(first_icon(&[
+                "view-sidebar-start-symbolic",
+                "sidebar-show-symbolic",
+                "view-list-symbolic",
+            ]))
+            .tooltip_text("Show or hide the sidebar (F9)")
+            .active(true)
+            .build();
+        header.pack_start(&sidebar_toggle);
         header.pack_end(&menu_button);
         header.pack_end(&add_button);
         header.pack_end(&edit_button);
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&body));
 
-        let page = adw::NavigationPage::new(&toolbar, "FirefoxPWA Manager");
-
         Self {
-            page,
+            page: toolbar,
+            sidebar_toggle,
             edit_button,
             grid,
             title,

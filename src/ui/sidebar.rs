@@ -4,7 +4,7 @@ use libadwaita as adw;
 
 #[derive(Clone)]
 pub struct Sidebar {
-    pub page: adw::NavigationPage,
+    pub page: adw::ToolbarView,
     pub list: gtk::ListBox,
 }
 
@@ -19,9 +19,7 @@ impl Sidebar {
             &gtk::ScrolledWindow::builder().child(&list).build(),
         ));
 
-        let page = adw::NavigationPage::new(&toolbar, "FFPWA Manager");
-
-        Self { page, list }
+        Self { page: toolbar, list }
     }
 
     pub fn set_items(&self, items: &[(String, String, usize)]) {
