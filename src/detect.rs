@@ -194,7 +194,7 @@ fn best_icon_url(manifest: &Value, manifest_url: &Url) -> Option<Url> {
             .max()
             .unwrap_or(0);
 
-        if best.as_ref().map_or(true, |(b, _)| size > *b) {
+        if best.as_ref().is_none_or(|(b, _)| size > *b) {
             best = Some((size, url));
         }
     }

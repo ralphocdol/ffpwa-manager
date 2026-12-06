@@ -1,6 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::rc::Rc;
 
 use crate::connector;
@@ -33,7 +34,7 @@ fn id_group(profile: &Profile) -> adw::PreferencesGroup {
         btn.clipboard().set_text(&ulid);
         btn.set_icon_name("object-select-symbolic");
         let btn = btn.clone();
-        adw::glib::timeout_add_seconds_local_once(1, move || {
+        glib::timeout_add_seconds_local_once(1, move || {
             btn.set_icon_name("edit-copy-symbolic");
         });
     });
@@ -197,9 +198,9 @@ pub fn present(
                 let dialog = dialog.clone();
                 let on_deleted = Rc::clone(&on_deleted);
                 let id = id.clone();
-                adw::glib::spawn_future_local(async move {
+                glib::spawn_future_local(async move {
                     let result =
-                        adw::gio::spawn_blocking(move || connector::remove_profile(&id)).await;
+                        gio::spawn_blocking(move || connector::remove_profile(&id)).await;
 
                     match result {
                         Ok(Ok(())) => {

@@ -377,7 +377,7 @@ fn card(app: &App) -> gtk::Box {
         .label(app.display_name())
         .halign(gtk::Align::Start)
         .xalign(0.0)
-        .ellipsize(adw::gtk::pango::EllipsizeMode::End)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .css_classes(["heading"])
         .build();
@@ -386,7 +386,7 @@ fn card(app: &App) -> gtk::Box {
         .label(app.url())
         .halign(gtk::Align::Start)
         .xalign(0.0)
-        .ellipsize(adw::gtk::pango::EllipsizeMode::End)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(24)
         .css_classes(["dim-label", "caption"])
         .build();

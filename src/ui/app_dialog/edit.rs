@@ -1,6 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -40,9 +41,9 @@ pub(super) fn wire_edit(
     let manifest_keys = app.manifest_keywords();
 
     // Split Apply button: the menu picks what Apply does
-    let menu = adw::gio::Menu::new();
+    let menu = gio::Menu::new();
     for m in MODES.iter() {
-        let item = adw::gio::MenuItem::new(Some(m.long), None);
+        let item = gio::MenuItem::new(Some(m.long), None);
         item.set_action_and_target_value(Some("save.mode"), Some(&m.id.to_variant()));
         menu.append_item(&item);
     }
@@ -72,9 +73,9 @@ pub(super) fn wire_edit(
             let btn = btn.clone();
             let banner = banner.clone();
             let id = id.clone();
-            adw::glib::spawn_future_local(async move {
+            glib::spawn_future_local(async move {
                 let result =
-                    adw::gio::spawn_blocking(move || connector::launch_site(&id)).await;
+                    gio::spawn_blocking(move || connector::launch_site(&id)).await;
 
                 let mut delay = 2;
                 match result {
@@ -91,7 +92,7 @@ pub(super) fn wire_edit(
                     }
                 }
 
-                adw::glib::timeout_add_seconds_local_once(delay, move || {
+                glib::timeout_add_seconds_local_once(delay, move || {
                     btn.set_sensitive(true);
                 });
             });
@@ -99,9 +100,9 @@ pub(super) fn wire_edit(
     });
 
     let current = Rc::new(RefCell::new("all".to_string()));
-    let action = adw::gio::SimpleAction::new_stateful(
+    let action = gio::SimpleAction::new_stateful(
         "mode",
-        Some(adw::glib::VariantTy::STRING),
+        Some(glib::VariantTy::STRING),
         &"all".to_variant(),
     );
     action.connect_activate({
@@ -115,7 +116,7 @@ pub(super) fn wire_edit(
             *current.borrow_mut() = id;
         }
     });
-    let group = adw::gio::SimpleActionGroup::new();
+    let group = gio::SimpleActionGroup::new();
     group.add_action(&action);
     dialog.insert_action_group("save", Some(&group));
 
@@ -178,9 +179,9 @@ pub(super) fn wire_edit(
             let on_done = Rc::clone(&on_done);
             let id = id.clone();
             let profile = profile.clone();
-            adw::glib::spawn_future_local(async move {
+            glib::spawn_future_local(async move {
                 let result =
-                    adw::gio::spawn_blocking(move || connector::uninstall_site(&id)).await;
+                    gio::spawn_blocking(move || connector::uninstall_site(&id)).await;
 
                 match result {
                     Ok(Ok(())) => {
@@ -242,16 +243,16 @@ pub(super) fn wire_edit(
             let on_done = Rc::clone(&on_done);
             let profile = profile.clone();
             let current = Rc::clone(&current);
-            adw::glib::spawn_future_local(async move {
+            glib::spawn_future_local(async move {
                 let result =
-                    adw::gio::spawn_blocking(move || connector::update_site(update)).await;
+                    gio::spawn_blocking(move || connector::update_site(update)).await;
                 apply.set_sensitive(true);
 
                 match result {
                     Ok(Ok(())) => {
                         apply.set_label("Applied!");
                         let apply = apply.clone();
-                        adw::glib::timeout_add_seconds_local_once(2, move || {
+                        glib::timeout_add_seconds_local_once(2, move || {
                             apply.set_label(mode(&current.borrow()).short);
                         });
                         on_done(profile);

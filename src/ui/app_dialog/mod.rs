@@ -5,6 +5,7 @@ mod icon;
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -203,7 +204,7 @@ fn edit_info_group(app: &App, profile_name: &str) -> adw::PreferencesGroup {
         btn.clipboard().set_text(&ulid);
         btn.set_icon_name("object-select-symbolic");
         let btn = btn.clone();
-        adw::glib::timeout_add_seconds_local_once(1, move || {
+        glib::timeout_add_seconds_local_once(1, move || {
             btn.set_icon_name("edit-copy-symbolic");
         });
     });
@@ -235,7 +236,7 @@ pub fn present(
     };
 
     let form = Rc::new(Form::new(edit_app));
-    let add = add_args.map(|profiles| AddForm::new(profiles));
+    let add = add_args.map(AddForm::new);
     wire_icon_field(&form);
 
     let links = adw::PreferencesGroup::new();

@@ -1,6 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -145,7 +146,7 @@ impl Preview {
 
     pub(super) fn set_default_from_bytes(&self, bytes: Option<&[u8]>) {
         let texture =
-            bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from(b)).ok());
+            bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&glib::Bytes::from(b)).ok());
         *self.default_icon.borrow_mut() = match texture {
             Some(texture) => DefaultIcon::Texture(texture),
             None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
@@ -191,7 +192,7 @@ impl Preview {
 
         if url.starts_with("data:") {
             let texture = decode_data_url(&url).and_then(|bytes| {
-                gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from_owned(bytes)).ok()
+                gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()
             });
             match texture {
                 Some(texture) => {
@@ -204,12 +205,12 @@ impl Preview {
         }
 
         let preview = Rc::clone(self);
-        adw::glib::timeout_add_local_once(Duration::from_millis(700), move || {
+        glib::timeout_add_local_once(Duration::from_millis(700), move || {
             if preview.generation.get() != generation {
                 return;
             }
-            adw::glib::spawn_future_local(async move {
-                let result = adw::gio::spawn_blocking(move || detect::fetch_image(&url)).await;
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || detect::fetch_image(&url)).await;
                 if preview.generation.get() != generation {
                     return;
                 }
@@ -217,7 +218,7 @@ impl Preview {
                     Ok(Ok(bytes)) => {
                         // SVGs scale on their own, so their size doesn't matter
                         let is_svg = sniff_image_type(&bytes) == Some("image/svg+xml");
-                        match gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from_owned(bytes)) {
+                        match gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) {
                             Ok(texture) => {
                                 preview.showing_override.set(true);
                                 preview.icon.set_paintable(Some(&texture));
@@ -241,9 +242,9 @@ fn decode_data_url(url: &str) -> Option<Vec<u8>> {
     let rest = url.strip_prefix("data:")?;
     let (header, payload) = rest.split_once(',')?;
     if header.ends_with(";base64") {
-        Some(adw::glib::base64_decode(payload))
+        Some(glib::base64_decode(payload))
     } else {
-        adw::glib::Uri::unescape_string(payload, None).map(|s| s.as_bytes().to_vec())
+        glib::Uri::unescape_string(payload, None).map(|s| s.as_bytes().to_vec())
     }
 }
 
@@ -276,13 +277,13 @@ pub(super) const ICON_SIZE: i32 = 256;
 fn to_square_png(bytes: &[u8]) -> Option<Vec<u8>> {
     use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
 
-    let stream = adw::gio::MemoryInputStream::from_bytes(&adw::glib::Bytes::from(bytes));
+    let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(bytes));
     let scaled = Pixbuf::from_stream_at_scale(
         &stream,
         ICON_SIZE,
         ICON_SIZE,
         true,
-        adw::gio::Cancellable::NONE,
+        gio::Cancellable::NONE,
     )
     .ok()?;
 
@@ -320,7 +321,7 @@ fn icon_data_url(bytes: &[u8]) -> Result<String, &'static str> {
         ("image/png", png)
     };
 
-    Ok(format!("data:{mime};base64,{}", adw::glib::base64_encode(&data)))
+    Ok(format!("data:{mime};base64,{}", glib::base64_encode(&data)))
 }
 
 /// The clear button, plus a guard for pasted data: URIs (a long line freezes the text field)
@@ -365,7 +366,7 @@ pub(super) fn wire_icon_file_button(form: &Rc<Form>, banner: &adw::Banner) {
             ] {
                 images.add_mime_type(mime);
             }
-            let filters = adw::gio::ListStore::new::<gtk::FileFilter>();
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&images);
 
             let chooser = gtk::FileDialog::builder()
@@ -376,7 +377,7 @@ pub(super) fn wire_icon_file_button(form: &Rc<Form>, banner: &adw::Banner) {
             let window = btn.root().and_downcast::<gtk::Window>();
             let form = Rc::clone(&form);
             let banner = banner.clone();
-            adw::glib::spawn_future_local(async move {
+            glib::spawn_future_local(async move {
                 let fail = |message: &str| {
                     banner.set_title(message);
                     banner.set_button_label(None);
@@ -425,8 +426,8 @@ pub(super) fn wire_icon_embed_button(form: &Rc<Form>, banner: &adw::Banner) {
             let btn = btn.clone();
             let form = Rc::clone(&form);
             let banner = banner.clone();
-            adw::glib::spawn_future_local(async move {
-                let result = adw::gio::spawn_blocking(move || detect::fetch_image(&url)).await;
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || detect::fetch_image(&url)).await;
                 btn.set_sensitive(true);
 
                 // The field was edited while downloading: this image is stale

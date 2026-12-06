@@ -7,11 +7,12 @@ mod detect;
 
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
-fn main() -> adw::glib::ExitCode {
+fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
@@ -159,7 +160,7 @@ fn main() -> adw::glib::ExitCode {
         });
 
         // F9 shows and hides the sidebar
-        let toggle_sidebar = adw::gio::SimpleAction::new("toggle-sidebar", None);
+        let toggle_sidebar = gio::SimpleAction::new("toggle-sidebar", None);
         toggle_sidebar.connect_activate({
             let split = split.clone();
             move |_, _| split.set_show_sidebar(!split.shows_sidebar())
@@ -168,7 +169,7 @@ fn main() -> adw::glib::ExitCode {
         app.set_accels_for_action("app.toggle-sidebar", &["F9"]);
 
         // Ctrl+F focuses the search bar
-        let focus_search = adw::gio::SimpleAction::new("focus-search", None);
+        let focus_search = gio::SimpleAction::new("focus-search", None);
         focus_search.connect_activate({
             let content = content.clone();
             move |_, _| {
@@ -205,8 +206,8 @@ fn main() -> adw::glib::ExitCode {
                         let id = id.clone();
                         let reload = Rc::clone(&reload_saved);
 
-                        adw::glib::spawn_future_local(async move {
-                            let result = adw::gio::spawn_blocking(move || {
+                        glib::spawn_future_local(async move {
+                            let result = gio::spawn_blocking(move || {
                                 connector::update_profile(&id, name, description)
                             })
                             .await;
@@ -225,7 +226,7 @@ fn main() -> adw::glib::ExitCode {
         });
 
         // Add web app
-        let add_webapp = adw::gio::SimpleAction::new("add-webapp", None);
+        let add_webapp = gio::SimpleAction::new("add-webapp", None);
         add_webapp.connect_activate({
             let profiles = Rc::clone(&profiles);
             let reload = Rc::clone(&reload);
@@ -257,7 +258,7 @@ fn main() -> adw::glib::ExitCode {
         app.add_action(&add_webapp);
 
         // Add profile
-        let add_profile = adw::gio::SimpleAction::new("add-profile", None);
+        let add_profile = gio::SimpleAction::new("add-profile", None);
         add_profile.connect_activate({
             let reload = Rc::clone(&reload);
             let window = window.clone();
@@ -271,8 +272,8 @@ fn main() -> adw::glib::ExitCode {
                     move |name, description| {
                         let reload = Rc::clone(&reload);
 
-                        adw::glib::spawn_future_local(async move {
-                            let result = adw::gio::spawn_blocking(move || {
+                        glib::spawn_future_local(async move {
+                            let result = gio::spawn_blocking(move || {
                                 connector::create_profile(name, description)
                             })
                             .await;
@@ -314,8 +315,6 @@ fn main() -> adw::glib::ExitCode {
                     .map(|p| p.display_name())
                     .unwrap_or_else(|| app.profile.clone());
                 let reload = Rc::clone(&reload);
-
-                let reload = Rc::clone(&reload);
                 ui::app_dialog::present(
                     &window,
                     ui::app_dialog::Target::Edit { app, profile_name: &profile_name },
@@ -324,7 +323,7 @@ fn main() -> adw::glib::ExitCode {
             }
         });
 
-        let ffpwa = adw::gio::SimpleAction::new("firefoxpwa", None);
+        let ffpwa = gio::SimpleAction::new("firefoxpwa", None);
         ffpwa.connect_activate({
             let window = window.clone();
             let reload = Rc::clone(&reload);
@@ -335,7 +334,7 @@ fn main() -> adw::glib::ExitCode {
         });
         app.add_action(&ffpwa);
 
-        let preferences = adw::gio::SimpleAction::new("preferences", None);
+        let preferences = gio::SimpleAction::new("preferences", None);
         preferences.connect_activate({
             let window = window.clone();
             move |_, _| ui::preferences_dialog::present(&window)
@@ -343,7 +342,7 @@ fn main() -> adw::glib::ExitCode {
         app.add_action(&preferences);
         app.set_accels_for_action("app.preferences", &["<Primary>comma"]);
 
-        let about = adw::gio::SimpleAction::new("about", None);
+        let about = gio::SimpleAction::new("about", None);
         about.connect_activate({
             let window = window.clone();
             move |_, _| ui::about::present(&window)

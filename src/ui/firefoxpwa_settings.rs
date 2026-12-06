@@ -1,6 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -93,7 +94,7 @@ fn path_row(
             let parent = btn.root().and_downcast::<gtk::Window>();
             let row = row.clone();
             let commit = Rc::clone(&commit);
-            let handle = move |result: Result<adw::gio::File, adw::glib::Error>| {
+            let handle = move |result: Result<gio::File, glib::Error>| {
                 if let Ok(file) = result {
                     if let Some(path) = file.path() {
                         let text = path.to_string_lossy().to_string();
@@ -103,9 +104,9 @@ fn path_row(
                 }
             };
             if folder {
-                dialog.select_folder(parent.as_ref(), adw::gio::Cancellable::NONE, handle);
+                dialog.select_folder(parent.as_ref(), gio::Cancellable::NONE, handle);
             } else {
-                dialog.open(parent.as_ref(), adw::gio::Cancellable::NONE, handle);
+                dialog.open(parent.as_ref(), gio::Cancellable::NONE, handle);
             }
         }
     });
@@ -157,12 +158,12 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
             option_rows.borrow_mut().push(status.upcast());
 
             // Versions
-            adw::glib::spawn_future_local({
+            glib::spawn_future_local({
                 let native_row = native_row.clone();
                 let runtime_row = runtime_row.clone();
                 let generation = Rc::clone(&generation);
                 async move {
-                    let result = adw::gio::spawn_blocking(connector::system_versions).await;
+                    let result = gio::spawn_blocking(connector::system_versions).await;
                     if generation.get() != id {
                         return;
                     }
@@ -187,13 +188,13 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
             });
 
             // Options
-            adw::glib::spawn_future_local({
+            glib::spawn_future_local({
                 let options = options.clone();
                 let option_rows = Rc::clone(&option_rows);
                 let generation = Rc::clone(&generation);
                 let dialog = dialog.clone();
                 async move {
-                    let result = adw::gio::spawn_blocking(connector::get_config).await;
+                    let result = gio::spawn_blocking(connector::get_config).await;
                     if generation.get() != id {
                         return;
                     }
@@ -234,8 +235,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
 
                                         let options = options.clone();
                                         let dialog = dialog.clone();
-                                        adw::glib::spawn_future_local(async move {
-                                            let result = adw::gio::spawn_blocking(move || {
+                                        glib::spawn_future_local(async move {
+                                            let result = gio::spawn_blocking(move || {
                                                 connector::set_config(snapshot)
                                             })
                                             .await;

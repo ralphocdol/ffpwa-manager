@@ -1,6 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use adw::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -168,8 +169,8 @@ pub(super) fn wire_add(
             let form = Rc::clone(&form);
             let preview = Rc::clone(&preview);
             let detected = Rc::clone(&detected);
-            adw::glib::spawn_future_local(async move {
-                let result = adw::gio::spawn_blocking(move || detect::detect(&input)).await;
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || detect::detect(&input)).await;
                 detect_btn.set_sensitive(true);
 
                 match result {
@@ -289,8 +290,8 @@ pub(super) fn wire_add(
             let dialog = dialog.clone();
             let created = Rc::clone(&created);
             let on_done = Rc::clone(&on_done);
-            adw::glib::spawn_future_local(async move {
-                let result = adw::gio::spawn_blocking(
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(
                     move || -> Result<String, (Option<String>, String)> {
                         let (profile, just_created) = match (new_name, reuse) {
                             (Some(_), Some(id)) => (id, false),
