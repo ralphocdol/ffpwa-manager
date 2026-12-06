@@ -38,7 +38,7 @@
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
 ## Known Issues
-- Sandbox with [Bubblewrap](https://github.com/containers/bubblewrap) using [AppManager](https://github.com/kem-a/AppManager) would make the font scale larger. You can scale it down in Appearance settings in FFFPWA Manager
+- Sandbox with [Bubblewrap](https://github.com/containers/bubblewrap) using [AppManager](https://github.com/kem-a/AppManager) would make the font scale larger. You can scale it down in `Preferences` settings in FFFPWA Manager
 
 ## Downloads
 

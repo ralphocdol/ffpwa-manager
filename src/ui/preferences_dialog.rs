@@ -2,9 +2,20 @@ use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
 
+use crate::ui::util::first_icon;
 use crate::{settings, style};
 
 pub fn present(parent: &impl IsA<gtk::Widget>) {
+    let dialog = adw::PreferencesDialog::new();
+    dialog.set_title("Preferences");
+
+    // If I ever need more: dialog.add(&behaviour_page());
+    dialog.add(&appearance_page());
+
+    dialog.present(Some(parent));
+}
+
+fn appearance_page() -> adw::PreferencesPage {
     let current = settings::get().text_scale_percent();
 
     let adjustment = gtk::Adjustment::new(current as f64, 50.0, 200.0, 5.0, 10.0, 0.0);
@@ -34,25 +45,19 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
     });
 
     let group = adw::PreferencesGroup::builder()
-        .description(
-            "Sandbox AppImage may not inherit the system display scale.",
-        )
+        .description("Sandbox AppImage may not inherit the system display scale.")
         .build();
     group.set_header_suffix(Some(&reset));
     group.add(&row);
 
-    let page = adw::PreferencesPage::new();
-    page.add(&group);
-
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
-    toolbar.set_content(Some(&page));
-
-    let dialog = adw::Dialog::builder()
+    let page = adw::PreferencesPage::builder()
         .title("Appearance")
-        .content_width(420)
-        .child(&toolbar)
+        .icon_name(first_icon(&[
+            "applications-font-symbolic",
+            "preferences-desktop-font-symbolic",
+            "font-x-generic-symbolic",
+        ]))
         .build();
-
-    dialog.present(Some(parent));
+    page.add(&group);
+    page
 }

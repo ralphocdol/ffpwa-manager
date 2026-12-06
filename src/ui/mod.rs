@@ -1,8 +1,9 @@
-pub mod content;
-pub mod profile_dialog;
-pub mod sidebar;
+pub mod about;
 pub mod app_dialog;
 pub mod category_picker;
+pub mod content;
 pub mod firefoxpwa_settings;
-pub mod font_scale_dialog;
+pub mod preferences_dialog;
+pub mod profile_dialog;
+pub mod sidebar;
 pub mod util;

@@ -328,49 +328,18 @@ fn main() -> adw::glib::ExitCode {
         });
         app.add_action(&ffpwa);
 
-        let text_size = adw::gio::SimpleAction::new("text-size", None);
-        text_size.connect_activate({
+        let preferences = adw::gio::SimpleAction::new("preferences", None);
+        preferences.connect_activate({
             let window = window.clone();
-            move |_, _| ui::font_scale_dialog::present(&window)
+            move |_, _| ui::preferences_dialog::present(&window)
         });
-        app.add_action(&text_size);
+        app.add_action(&preferences);
+        app.set_accels_for_action("app.preferences", &["<Primary>comma"]);
 
         let about = adw::gio::SimpleAction::new("about", None);
         about.connect_activate({
             let window = window.clone();
-            move |_, _| {
-                let dialog = adw::AboutDialog::builder()
-                    .application_name("FFPWA Manager")
-                    .application_icon("io.github.ralphocdol.ffpwamanager")
-                    .version(env!("CARGO_PKG_VERSION"))
-                    .developer_name("Ralph Ocdol")
-                    .copyright("© 2026 Ralph Ocdol")
-                    .license("GPL-3.0-or-later")
-                    .comments("Manage web apps installed with firefoxpwa")
-                    .build();
-
-                dialog.add_link(
-                    "Source Code",
-                    "https://github.com/ralphocdol/ffpwa-manager",
-                );
-
-                dialog.add_link(
-                    "Support",
-                    "https://ko-fi.com/ralphoc",
-                );
-
-                dialog.add_acknowledgement_section(
-                    Some("Special Thanks"),
-                    &[
-                      "Filip Štamcar (PWAsForFirefox)",
-                      "Mozilla (Firefox)",
-                      "TheAssassin (linuxdeploy)",
-                      "Simon Peter (appimagetool)",
-                    ],
-                );
-
-                dialog.present(Some(&window));
-            }
+            move |_, _| ui::about::present(&window)
         });
         app.add_action(&about);
 
