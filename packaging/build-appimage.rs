@@ -111,6 +111,7 @@ fn run() -> Result<()> {
         let build = root.join("build");
         fs::create_dir_all(&build)?;
         let dist = root.join("dist");
+        remove_dir_if_exists(&dist)?;
         fs::create_dir_all(&dist)?;
 
         let desktop_template =
