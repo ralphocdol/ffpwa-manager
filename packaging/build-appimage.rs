@@ -87,6 +87,8 @@ fn run() -> Result<()> {
 
       let build = root.join("build");
       fs::create_dir_all(&build)?;
+      let dist = root.join("dist");
+      fs::create_dir_all(&dist)?;
 
       let desktop_template =
           fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
@@ -110,10 +112,10 @@ fn run() -> Result<()> {
       )?;
 
       if want_standard {
-          build_standard(&root, &build, &tools, &version)?;
+          build_standard(&root, &build, &dist, &tools, &version)?;
       }
       if want_bare {
-          build_bare(&root, &build, &tools, &version)?;
+          build_bare(&root, &build, &dist, &tools, &version)?;
       }
       println!("AppImage packaging completed.");
     }
@@ -121,7 +123,7 @@ fn run() -> Result<()> {
 }
 
 /// Bundles GTK4, libadwaita and everything they need.
-fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Result<()> {
+fn build_standard(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &str) -> Result<()> {
     let appdir = build.join("AppDir");
     remove_dir_if_exists(&appdir)?;
 
@@ -161,11 +163,11 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
 
     let mut output = Command::new(&linuxdeploy);
     output
-        .current_dir(root)
+        .current_dir(dist)
         .env("PATH", &path)
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
-        .env("LDAI_OUTPUT", &package_name)
+        .env("LDAI_OUTPUT", dist.join(&package_name))
         .env("LDAI_UPDATE_INFORMATION", format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))
         .arg("--appdir")
         .arg(&appdir)
@@ -176,7 +178,7 @@ fn build_standard(root: &Path, build: &Path, tools: &Path, version: &str) -> Res
 }
 
 /// Just the binary: GTK4 and libadwaita come from the system.
-fn build_bare(root: &Path, build: &Path, tools: &Path, version: &str) -> Result<()> {
+fn build_bare(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &str) -> Result<()> {
     let package_name = format!("FFPWA_Manager-{version}-bare-x86_64.AppImage");
     let appdir = build.join("AppDir-bare");
     remove_dir_if_exists(&appdir)?;
@@ -210,9 +212,9 @@ fn build_bare(root: &Path, build: &Path, tools: &Path, version: &str) -> Result<
     fs::copy(&icon, icons.join(format!("{ID}.svg")))?;
     fs::copy(&metainfo, metainfo_dir.join(format!("{ID}.metainfo.xml")))?;
 
-    let output = root.join(&package_name);
+    let output = dist.join(&package_name);
     let mut tool = Command::new(tools.join("appimagetool-x86_64.AppImage"));
-    tool.current_dir(root)
+    tool.current_dir(dist)
         .env("ARCH", "x86_64")
         .arg("-u")
         .arg(format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))

@@ -2,5 +2,4 @@
 /build
 /tools
 /packaging/build-appimage
-*.AppImage
-*.zsync
+/dist
