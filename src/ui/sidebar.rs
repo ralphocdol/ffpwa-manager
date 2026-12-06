@@ -1,16 +1,22 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 #[derive(Clone)]
 pub struct Sidebar {
     pub page: adw::ToolbarView,
     pub list: gtk::ListBox,
+    selected_index: Rc<Cell<i32>>,
+    on_selected: Rc<RefCell<Option<Box<dyn Fn(i32)>>>>,
 }
 
 impl Sidebar {
     pub fn new() -> Self {
-        let list = gtk::ListBox::new();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .build();
         list.add_css_class("navigation-sidebar");
 
         let toolbar = adw::ToolbarView::new();
@@ -19,7 +25,48 @@ impl Sidebar {
             &gtk::ScrolledWindow::builder().child(&list).build(),
         ));
 
-        Self { page: toolbar, list }
+        let sidebar = Self {
+            page: toolbar,
+            list,
+            selected_index: Rc::new(Cell::new(0)),
+            on_selected: Rc::new(RefCell::new(None)),
+        };
+
+        sidebar.list.connect_row_activated({
+            let sidebar = sidebar.clone();
+            move |_, row| sidebar.select_row_at(row.index())
+        });
+
+        sidebar
+    }
+
+    pub fn connect_selected(&self, f: impl Fn(i32) + 'static) {
+        *self.on_selected.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn selected_index(&self) -> i32 {
+        self.selected_index.get()
+    }
+
+    pub fn select_row_at(&self, index: i32) {
+        if self.list.row_at_index(index).is_none() {
+            return;
+        }
+
+        let mut i = 0;
+        while let Some(row) = self.list.row_at_index(i) {
+            if i == index {
+                row.set_state_flags(gtk::StateFlags::SELECTED, false);
+            } else {
+                row.unset_state_flags(gtk::StateFlags::SELECTED);
+            }
+            i += 1;
+        }
+
+        self.selected_index.set(index);
+        if let Some(f) = self.on_selected.borrow().as_ref() {
+            f(index);
+        }
     }
 
     pub fn set_items(&self, items: &[(String, String, usize)]) {
@@ -75,8 +122,10 @@ impl Sidebar {
             row_box.append(&text);
             row_box.append(&badge);
 
-            let row = gtk::ListBoxRow::new();
-            row.set_child(Some(&row_box));
+            let row = gtk::ListBoxRow::builder()
+                .activatable(true)
+                .child(&row_box)
+                .build();
             if !description.is_empty() {
                 row.set_tooltip_text(Some(&format!("{name}\n{description}")));
             }

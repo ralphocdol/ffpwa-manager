@@ -7,7 +7,7 @@ mod detect;
 
 use adw::prelude::*;
 use libadwaita as adw;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
@@ -59,24 +59,21 @@ fn main() -> adw::glib::ExitCode {
                 *profiles.borrow_mut() = p;
                 *apps.borrow_mut() = a;
                 sidebar.set_items(&items_for());
-                if let Some(row) = sidebar.list.row_at_index(index) {
-                    sidebar.list.select_row(Some(&row));
-                }
+                sidebar.select_row_at(index);
             }
         });
 
         let selected: Rc<RefCell<Option<profiles::Profile>>> = Rc::new(RefCell::new(None));
-        sidebar.list.connect_row_selected({
+        sidebar.connect_selected({
             let content = content.clone();
             let selected = Rc::clone(&selected);
             let profiles = Rc::clone(&profiles);
             let apps = Rc::clone(&apps);
-            move |_, row| {
-                let Some(row) = row else { return };
+            move |index| {
                 let apps = apps.borrow();
                 let profiles = profiles.borrow();
                 let (title, description, shown): (String, String, Vec<&profiles::App>) =
-                    match row.index() {
+                    match index {
                         0 => {
                             *selected.borrow_mut() = None;
                             content.set_editable(false);
@@ -102,9 +99,7 @@ fn main() -> adw::glib::ExitCode {
             }
         });
 
-        if let Some(first) = sidebar.list.row_at_index(0) {
-            sidebar.list.select_row(Some(&first));
-        }
+        sidebar.select_row_at(0);
 
         let split = adw::OverlaySplitView::new();
         split.set_sidebar(Some(&sidebar.page));
@@ -134,6 +129,18 @@ fn main() -> adw::glib::ExitCode {
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(narrow);
 
+        // Compact window: keep the sidebar collapsed and swap header search for a SearchBar
+        let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            550.0,
+            adw::LengthUnit::Sp,
+        ));
+        compact.add_setter(&split, "collapsed", Some(&true.to_value()));
+        compact.add_setter(&content.search_clamp, "visible", Some(&false.to_value()));
+        compact.add_setter(&content.search_toggle, "visible", Some(&true.to_value()));
+        compact.add_setter(&content.search_bar, "visible", Some(&true.to_value()));
+        window.add_breakpoint(compact);
+
         // In overlay mode, picking a profile closes the sidebar again
         sidebar.list.connect_row_activated({
             let split = split.clone();
@@ -153,6 +160,17 @@ fn main() -> adw::glib::ExitCode {
         app.add_action(&toggle_sidebar);
         app.set_accels_for_action("app.toggle-sidebar", &["F9"]);
 
+        // Ctrl+F focuses the search bar
+        let focus_search = adw::gio::SimpleAction::new("focus-search", None);
+        focus_search.connect_activate({
+            let content = content.clone();
+            move |_, _| {
+                content.focus_search();
+            }
+        });
+        app.add_action(&focus_search);
+        app.set_accels_for_action("app.focus-search", &["<Primary>f"]);
+
         // Edit profile
         content.edit_button.connect_clicked({
             let selected = Rc::clone(&selected);
@@ -162,7 +180,7 @@ fn main() -> adw::glib::ExitCode {
             let window = window.clone();
             move |_| {
                 let Some(profile) = selected.borrow().clone() else { return };
-                let index = sidebar.list.selected_row().map(|r| r.index()).unwrap_or(0);
+                let index = sidebar.selected_index();
                 let id = profile.ulid.clone();
                 let app_count = apps
                     .borrow()
@@ -281,7 +299,7 @@ fn main() -> adw::glib::ExitCode {
             let sidebar = sidebar.clone();
             let window = window.clone();
             move |app| {
-                let index = sidebar.list.selected_row().map(|r| r.index()).unwrap_or(0);
+                let index = sidebar.selected_index();
                 let profile_name = profiles
                     .borrow()
                     .iter()
@@ -355,6 +373,21 @@ fn main() -> adw::glib::ExitCode {
             }
         });
         app.add_action(&about);
+
+        // Keep initial focus on the first sidebar item instead of advancing to the second
+        let focused_on_launch = Rc::new(Cell::new(false));
+        window.connect_is_active_notify({
+            let sidebar = sidebar.clone();
+            let focused_on_launch = Rc::clone(&focused_on_launch);
+            move |w| {
+                if w.is_active() && !focused_on_launch.get() {
+                    focused_on_launch.set(true);
+                    if let Some(first) = sidebar.list.row_at_index(0) {
+                        first.grab_focus();
+                    }
+                }
+            }
+        });
 
         window.present();
     });

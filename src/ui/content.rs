@@ -1,7 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::profiles::App;
@@ -12,9 +12,17 @@ pub struct Content {
     pub page: adw::ToolbarView,
     pub sidebar_toggle: gtk::ToggleButton,
     pub edit_button: gtk::Button,
+    pub search_toggle: gtk::ToggleButton,
+    pub search_clamp: adw::Clamp,
+    pub search_bar: gtk::SearchBar,
+    search_entry: gtk::SearchEntry,
+    bar_search_entry: gtk::SearchEntry,
+    syncing: Rc<Cell<bool>>,
     grid: gtk::FlowBox,
+    stack: gtk::Stack,
     title: gtk::Label,
     description: gtk::Label,
+    apps: Rc<RefCell<Vec<App>>>,
     on_activate: Rc<RefCell<Option<Box<dyn Fn(&App)>>>>,
 }
 
@@ -38,6 +46,18 @@ impl Content {
             .child(&grid)
             .vexpand(true)
             .build();
+
+        let empty_search = adw::StatusPage::builder()
+            .icon_name("edit-find-symbolic")
+            .title("No Results Found")
+            .description("Try a different search.")
+            .vexpand(true)
+            .build();
+
+        let stack = gtk::Stack::builder().vexpand(true).build();
+        stack.add_named(&scroll, Some("grid"));
+        stack.add_named(&empty_search, Some("empty"));
+        stack.set_visible_child_name("grid");
 
         let title = gtk::Label::builder()
             .css_classes(["title-2"])
@@ -70,7 +90,7 @@ impl Content {
             .orientation(gtk::Orientation::Vertical)
             .build();
         body.append(&profile);
-        body.append(&scroll);
+        body.append(&stack);
 
         let toolbar = adw::ToolbarView::new();
         let edit_button = gtk::Button::builder()
@@ -79,7 +99,47 @@ impl Content {
             .visible(false)
             .build();
 
-        // Add menu, top-left
+        // Inline search in the header bar for wide windows
+        let search_entry = gtk::SearchEntry::builder()
+            .placeholder_text("Search web apps…")
+            .hexpand(true)
+            .build();
+        let search_clamp = adw::Clamp::builder()
+            .maximum_size(400)
+            .tightening_threshold(300)
+            .hexpand(true)
+            .child(&search_entry)
+            .build();
+
+        // Collapsible search bar below the header for narrow/mobile windows
+        let bar_search_entry = gtk::SearchEntry::builder()
+            .placeholder_text("Search web apps…")
+            .hexpand(true)
+            .build();
+        let bar_clamp = adw::Clamp::builder()
+            .maximum_size(400)
+            .hexpand(true)
+            .child(&bar_search_entry)
+            .build();
+        let search_bar = gtk::SearchBar::builder()
+            .child(&bar_clamp)
+            .visible(false)
+            .build();
+        search_bar.connect_entry(&bar_search_entry);
+
+        let search_toggle = gtk::ToggleButton::builder()
+            .icon_name("edit-find-symbolic")
+            .tooltip_text("Search web apps (Ctrl+F)")
+            .visible(false)
+            .build();
+
+        search_toggle
+            .bind_property("active", &search_bar, "search-mode-enabled")
+            .bidirectional()
+            .sync_create()
+            .build();
+
+        // Add menu, top-right
         let add_menu = gtk::gio::Menu::new();
         add_menu.append(Some("Install a new site"), Some("app.add-webapp"));
         add_menu.append(Some("Create a new profile"), Some("app.add-profile"));
@@ -108,7 +168,6 @@ impl Content {
             .build();
 
         let header = adw::HeaderBar::new();
-        header.set_show_title(false);
         let sidebar_toggle = gtk::ToggleButton::builder()
             .icon_name(first_icon(&[
                 "view-sidebar-start-symbolic",
@@ -119,20 +178,91 @@ impl Content {
             .active(true)
             .build();
         header.pack_start(&sidebar_toggle);
+        header.set_title_widget(Some(&search_clamp));
         header.pack_end(&menu_button);
         header.pack_end(&add_button);
         header.pack_end(&edit_button);
+        header.pack_end(&search_toggle);
         toolbar.add_top_bar(&header);
+        toolbar.add_top_bar(&search_bar);
         toolbar.set_content(Some(&body));
 
-        Self {
+        let content = Self {
             page: toolbar,
             sidebar_toggle,
             edit_button,
+            search_toggle,
+            search_clamp,
+            search_bar,
+            search_entry,
+            bar_search_entry,
+            syncing: Rc::new(Cell::new(false)),
             grid,
+            stack,
             title,
             description,
+            apps: Rc::new(RefCell::new(Vec::new())),
             on_activate: Rc::new(RefCell::new(None)),
+        };
+
+        content.search_entry.connect_search_changed({
+            let content = content.clone();
+            move |_| {
+                if !content.syncing.get() {
+                    content.rebuild_grid();
+                }
+            }
+        });
+        content.bar_search_entry.connect_search_changed({
+            let content = content.clone();
+            move |_| {
+                if !content.syncing.get() {
+                    content.rebuild_grid();
+                }
+            }
+        });
+        content.search_entry.connect_stop_search(|entry| {
+            entry.set_text("");
+        });
+        content.search_toggle.connect_visible_notify({
+            let content = content.clone();
+            move |toggle| {
+                if toggle.is_visible() {
+                    let text = content.search_entry.text();
+                    content.syncing.set(true);
+                    if content.bar_search_entry.text() != text {
+                        content.bar_search_entry.set_text(&text);
+                    }
+                    content.search_bar.set_search_mode(!text.trim().is_empty());
+                    content.syncing.set(false);
+                    content.rebuild_grid();
+                }
+            }
+        });
+        content.search_clamp.connect_visible_notify({
+            let content = content.clone();
+            move |clamp| {
+                if clamp.is_visible() {
+                    let text = content.bar_search_entry.text();
+                    content.syncing.set(true);
+                    if content.search_entry.text() != text {
+                        content.search_entry.set_text(&text);
+                    }
+                    content.syncing.set(false);
+                    content.rebuild_grid();
+                }
+            }
+        });
+
+        content
+    }
+
+    pub fn focus_search(&self) {
+        if self.search_clamp.is_visible() {
+            self.search_entry.grab_focus();
+        } else {
+            self.search_bar.set_search_mode(true);
+            self.bar_search_entry.grab_focus();
         }
     }
 
@@ -141,10 +271,30 @@ impl Content {
     }
 
     pub fn show_apps(&self, apps: &[&App]) {
+        *self.apps.borrow_mut() = apps.iter().map(|app| (*app).clone()).collect();
+        self.rebuild_grid();
+    }
+
+    fn rebuild_grid(&self) {
         while let Some(child) = self.grid.first_child() {
             self.grid.remove(&child);
         }
-        for app in apps {
+
+        let query = if self.search_clamp.is_visible() {
+            self.search_entry.text()
+        } else {
+            self.bar_search_entry.text()
+        };
+        let query = query.trim().to_lowercase();
+        let apps = self.apps.borrow();
+        let mut shown_count = 0;
+
+        for app in apps.iter() {
+            if !query.is_empty() && !matches_query(app, &query) {
+                continue;
+            }
+            shown_count += 1;
+
             let card = card(app);
             card.add_css_class("activatable");
             card.set_cursor_from_name(Some("pointer"));
@@ -167,6 +317,12 @@ impl Content {
             });
             card.add_controller(click);
             self.grid.insert(&card, -1);
+        }
+
+        if !query.is_empty() && shown_count == 0 {
+            self.stack.set_visible_child_name("empty");
+        } else {
+            self.stack.set_visible_child_name("grid");
         }
     }
 
@@ -193,6 +349,21 @@ impl Content {
     pub fn set_editable(&self, editable: bool) {
         self.edit_button.set_visible(editable);
     }
+}
+
+fn matches_query(app: &App, query: &str) -> bool {
+    app.display_name().to_lowercase().contains(query)
+        || app.url().to_lowercase().contains(query)
+        || app.start_url().to_lowercase().contains(query)
+        || app.description().to_lowercase().contains(query)
+        || app
+            .categories()
+            .iter()
+            .any(|c| c.to_lowercase().contains(query))
+        || app
+            .keywords()
+            .iter()
+            .any(|k| k.to_lowercase().contains(query))
 }
 
 fn card(app: &App) -> gtk::Box {
