@@ -17,6 +17,13 @@ fn main() -> adw::glib::ExitCode {
         .build();
 
     app.connect_activate(|app| {
+        // Reuse the existing main window when the app is activated again
+        // from the launcher instead of opening a second one.
+        if let Some(window) = app.windows().into_iter().next() {
+            window.present();
+            return;
+        }
+
         style::load_css();
         style::apply_text_scale(settings::get().text_scale_percent());
         let (profiles, apps) = profiles::load();
