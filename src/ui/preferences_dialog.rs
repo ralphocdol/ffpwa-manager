@@ -53,8 +53,8 @@ fn appearance_page() -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .title("Appearance")
         .icon_name(first_icon(&[
+            "preferences-desktop-font_symbolic",
             "applications-font-symbolic",
-            "preferences-desktop-font-symbolic",
             "font-x-generic-symbolic",
         ]))
         .build();
