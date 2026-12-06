@@ -111,8 +111,8 @@ fn run() -> Result<()> {
         let build = root.join("build");
         fs::create_dir_all(&build)?;
         let dist = root.join("dist");
-        remove_dir_if_exists(&dist)?;
         fs::create_dir_all(&dist)?;
+        clear_dist_artifacts(&dist)?;
 
         let desktop_template =
             fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
@@ -509,6 +509,20 @@ fn remove_dir_if_exists(path: &Path) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
+}
+
+fn clear_dist_artifacts(dist: &Path) -> Result<()> {
+    for entry in fs::read_dir(dist)? {
+        let path = entry?.path();
+        if !path.is_file() {
+            continue;
+        }
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("AppImage" | "sha256" | "zsync") => fs::remove_file(path)?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn run_command(command: &mut Command, description: &str) -> Result<()> {
