@@ -2,7 +2,7 @@ use std::{
     env,
     error::Error,
     fs,
-    path::{Path},
+    path::Path,
     process::{Command, Stdio},
 };
 
@@ -11,12 +11,13 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const ID: &str = "io.github.ralphocdol.ffpwamanager";
 const BIN: &str = "ffpwa-manager";
 
-const LINUXDEPLOY_URL: &str =
-    "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage";
-const GTK_PLUGIN_URL: &str =
-    "https://raw.githubusercontent.com/ralphocdol/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh";
-const APPIMAGETOOL_URL: &str =
-    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
+const LINUXDEPLOY_URL: &str = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage";
+const GTK_PLUGIN_URL: &str = "https://raw.githubusercontent.com/ralphocdol/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh";
+const APPIMAGETOOL_URL: &str = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
+
+const LINUXDEPLOY_SHA256_ENV: &str = "FFPWA_LINUXDEPLOY_SHA256";
+const GTK_PLUGIN_SHA256_ENV: &str = "FFPWA_GTK_PLUGIN_SHA256";
+const APPIMAGETOOL_SHA256_ENV: &str = "FFPWA_APPIMAGETOOL_SHA256";
 
 fn main() {
     if let Err(error) = run() {
@@ -58,7 +59,7 @@ fn run() -> Result<()> {
         .canonicalize()?;
     env::set_current_dir(&root)?;
 
-    check_requirements(&["cargo", "curl"])?;
+    check_requirements(&["cargo", "curl", "sha256sum"])?;
     if want_standard {
         check_requirements(&["patchelf", "glib-compile-schemas"])?;
     }
@@ -71,59 +72,89 @@ fn run() -> Result<()> {
         remove_file_if_exists(&tools.join("appimagetool-x86_64.AppImage"))?;
     }
 
+    let linuxdeploy_url =
+        env::var("FFPWA_LINUXDEPLOY_URL").unwrap_or_else(|_| LINUXDEPLOY_URL.to_owned());
+    let gtk_plugin_url =
+        env::var("FFPWA_GTK_PLUGIN_URL").unwrap_or_else(|_| GTK_PLUGIN_URL.to_owned());
+    let appimagetool_url =
+        env::var("FFPWA_APPIMAGETOOL_URL").unwrap_or_else(|_| APPIMAGETOOL_URL.to_owned());
+
     if want_standard {
-        fetch(&tools, LINUXDEPLOY_URL, "linuxdeploy-x86_64.AppImage")?;
-        fetch(&tools, GTK_PLUGIN_URL, "linuxdeploy-plugin-gtk.sh")?;
+        fetch(
+            &tools,
+            &linuxdeploy_url,
+            "linuxdeploy-x86_64.AppImage",
+            LINUXDEPLOY_SHA256_ENV,
+        )?;
+        fetch(
+            &tools,
+            &gtk_plugin_url,
+            "linuxdeploy-plugin-gtk.sh",
+            GTK_PLUGIN_SHA256_ENV,
+        )?;
     }
     if want_bare {
-        fetch(&tools, APPIMAGETOOL_URL, "appimagetool-x86_64.AppImage")?;
+        fetch(
+            &tools,
+            &appimagetool_url,
+            "appimagetool-x86_64.AppImage",
+            APPIMAGETOOL_SHA256_ENV,
+        )?;
     }
 
     if update_tools {
-      println!("Update tools completed.");
+        println!("Update tools completed.");
     } else {
-      let version = read_package_version(&root.join("Cargo.toml"))?;
-      let date = release_date()?;
+        let version = read_package_version(&root.join("Cargo.toml"))?;
+        let date = release_date()?;
 
-      let build = root.join("build");
-      fs::create_dir_all(&build)?;
-      let dist = root.join("dist");
-      fs::create_dir_all(&dist)?;
+        let build = root.join("build");
+        fs::create_dir_all(&build)?;
+        let dist = root.join("dist");
+        fs::create_dir_all(&dist)?;
 
-      let desktop_template =
-          fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
-      let metainfo_template =
-          fs::read_to_string(root.join("packaging").join(format!("{ID}.metainfo.xml")))?;
+        let desktop_template =
+            fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
+        let metainfo_template =
+            fs::read_to_string(root.join("packaging").join(format!("{ID}.metainfo.xml")))?;
 
-      fs::write(
-          build.join(format!("{ID}.desktop")),
-          desktop_template.replace("@VERSION@", &version),
-      )?;
-      fs::write(
-          build.join(format!("{ID}.metainfo.xml")),
-          metainfo_template
-              .replace("@VERSION@", &version)
-              .replace("@DATE@", &date),
-      )?;
+        fs::write(
+            build.join(format!("{ID}.desktop")),
+            desktop_template.replace("@VERSION@", &version),
+        )?;
+        fs::write(
+            build.join(format!("{ID}.metainfo.xml")),
+            metainfo_template
+                .replace("@VERSION@", &version)
+                .replace("@DATE@", &date),
+        )?;
 
-      run_command(
-          Command::new("cargo").args(["build", "--release"]),
-          "cargo build --release",
-      )?;
+        validate_metadata(&build)?;
 
-      if want_standard {
-          build_standard(&root, &build, &dist, &tools, &version)?;
-      }
-      if want_bare {
-          build_bare(&root, &build, &dist, &tools, &version)?;
-      }
-      println!("AppImage packaging completed.");
+        run_command(
+            Command::new("cargo").args(["build", "--release"]),
+            "cargo build --release",
+        )?;
+
+        if want_standard {
+            build_standard(&root, &build, &dist, &tools, &version)?;
+        }
+        if want_bare {
+            build_bare(&root, &build, &dist, &tools, &version)?;
+        }
+        println!("AppImage packaging completed.");
     }
     Ok(())
 }
 
 /// Bundles GTK4, libadwaita and everything they need.
-fn build_standard(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &str) -> Result<()> {
+fn build_standard(
+    root: &Path,
+    build: &Path,
+    dist: &Path,
+    tools: &Path,
+    version: &str,
+) -> Result<()> {
     let appdir = build.join("AppDir");
     remove_dir_if_exists(&appdir)?;
 
@@ -161,18 +192,23 @@ fn build_standard(root: &Path, build: &Path, dist: &Path, tools: &Path, version:
         &metainfo_destination,
     )?;
 
+    let output_path = dist.join(&package_name);
     let mut output = Command::new(&linuxdeploy);
     output
         .current_dir(dist)
         .env("PATH", &path)
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
-        .env("LDAI_OUTPUT", dist.join(&package_name))
-        .env("LDAI_UPDATE_INFORMATION", format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))
+        .env("LDAI_OUTPUT", &output_path)
+        .env(
+            "LDAI_UPDATE_INFORMATION",
+            format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"),
+        )
         .arg("--appdir")
         .arg(&appdir)
         .args(["--output", "appimage"]);
     run_command(&mut output, "linuxdeploy AppImage output")?;
+    write_checksum(&output_path)?;
 
     Ok(())
 }
@@ -217,17 +253,46 @@ fn build_bare(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &st
     tool.current_dir(dist)
         .env("ARCH", "x86_64")
         .arg("-u")
-        .arg(format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"))
+        .arg(format!(
+            "gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"
+        ))
         .arg(&appdir)
         .arg(&output);
     run_command(&mut tool, "appimagetool")?;
+    write_checksum(&output)?;
+
+    Ok(())
+}
+
+fn validate_metadata(build: &Path) -> Result<()> {
+    let desktop = build.join(format!("{ID}.desktop"));
+    let metainfo = build.join(format!("{ID}.metainfo.xml"));
+
+    if command_exists("desktop-file-validate") {
+        let mut command = Command::new("desktop-file-validate");
+        command.arg(&desktop);
+        run_command(&mut command, "desktop-file-validate")?;
+    } else {
+        println!("warning: desktop-file-validate not found, skipping desktop entry validation");
+    }
+
+    if command_exists("appstreamcli") {
+        let mut command = Command::new("appstreamcli");
+        command.args(["validate", "--no-net"]).arg(&metainfo);
+        run_command(&mut command, "appstreamcli validate")?;
+    } else {
+        println!("warning: appstreamcli not found, skipping AppStream validation");
+    }
 
     Ok(())
 }
 
 /// Date of the last commit (YYYY-MM-DD), or today's date if git isn't available.
 fn release_date() -> Result<String> {
-    if let Ok(output) = Command::new("git").args(["log", "-1", "--format=%cs"]).output() {
+    if let Ok(output) = Command::new("git")
+        .args(["log", "-1", "--format=%cs"])
+        .output()
+    {
         if output.status.success() {
             let date = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if !date.is_empty() {
@@ -290,16 +355,26 @@ fn command_exists(command: &str) -> bool {
         return false;
     };
 
-    env::split_paths(&path).any(|directory| {
-        let candidate = directory.join(command);
-        candidate.is_file()
-    })
+    env::split_paths(&path).any(|directory| is_executable(&directory.join(command)))
 }
 
-fn fetch(tools: &Path, url: &str, filename: &str) -> Result<()> {
+fn fetch(tools: &Path, url: &str, filename: &str, sha256_env: &str) -> Result<()> {
     let destination = tools.join(filename);
 
     if is_executable(&destination) {
+        if let Ok(expected) = env::var(sha256_env) {
+            let expected = expected.trim();
+            if !expected.is_empty() {
+                let actual = sha256_file(&destination)?;
+                if !actual.eq_ignore_ascii_case(expected) {
+                    return Err(format!(
+                        "checksum mismatch for cached {filename}: expected {expected}, got {actual}"
+                    )
+                    .into());
+                }
+                println!("Checksum verified for cached {filename}");
+            }
+        }
         return Ok(());
     }
 
@@ -310,7 +385,16 @@ fn fetch(tools: &Path, url: &str, filename: &str) -> Result<()> {
     remove_file_if_exists(&partial)?;
 
     let status = Command::new("curl")
-        .args(["-fL", "--retry", "3", "-o"])
+        .args([
+            "--fail",
+            "--location",
+            "--retry",
+            "3",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--output",
+        ])
         .arg(&partial)
         .arg(url)
         .status()?;
@@ -320,8 +404,58 @@ fn fetch(tools: &Path, url: &str, filename: &str) -> Result<()> {
         return Err(format!("download failed: {filename}").into());
     }
 
+    let actual = sha256_file(&partial)?;
+    match env::var(sha256_env) {
+        Ok(expected) if !expected.trim().is_empty() => {
+            let expected = expected.trim();
+            if !actual.eq_ignore_ascii_case(expected) {
+                remove_file_if_exists(&partial)?;
+                return Err(format!(
+                    "checksum mismatch for {filename}: expected {expected}, got {actual}"
+                )
+                .into());
+            }
+            println!("Checksum verified for {filename}");
+        }
+        _ => {
+            println!("{filename} sha256: {actual}");
+            println!("  set {sha256_env} to pin this version");
+        }
+    }
+
     set_executable(&partial)?;
     fs::rename(&partial, &destination)?;
+
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    let output = Command::new("sha256sum").arg(path).output()?;
+
+    if !output.status.success() {
+        return Err(format!("sha256sum failed for {}", path.display()).into());
+    }
+
+    let output = String::from_utf8_lossy(&output.stdout);
+    let Some(sum) = output.split_whitespace().next() else {
+        return Err(format!("could not read sha256sum output for {}", path.display()).into());
+    };
+
+    Ok(sum.to_owned())
+}
+
+fn write_checksum(path: &Path) -> Result<()> {
+    let Some(file_name) = path.file_name() else {
+        return Err(format!("could not determine output filename for {}", path.display()).into());
+    };
+
+    let checksum = sha256_file(path)?;
+    let checksum_path = path.with_file_name(format!("{}.sha256", file_name.to_string_lossy()));
+    fs::write(
+        &checksum_path,
+        format!("{checksum}  {}\n", file_name.to_string_lossy()),
+    )?;
+    println!("Wrote {}", checksum_path.display());
 
     Ok(())
 }
