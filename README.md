@@ -11,6 +11,8 @@
 </div>
 
 <p align="center">
+  <a href="https://github.com/ralphocdol/ffpwa-manager/actions/workflows/ci.yml">
+    <img src="https://github.com/ralphocdol/ffpwa-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/ralphocdol/ffpwa-manager/releases">
     <img src="https://img.shields.io/github/v/release/ralphocdol/ffpwa-manager?include_prereleases&style=flat-square" alt="Latest Release"></a>
   <a href="https://github.com/ralphocdol/ffpwa-manager/blob/main/LICENSE">
@@ -38,7 +40,7 @@
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
 ## Known Issues
-- Sandbox with [Bubblewrap](https://github.com/containers/bubblewrap) using [AppManager](https://github.com/kem-a/AppManager) would make the font scale larger. You can scale it down in `Preferences` settings in FFFPWA Manager
+- Sandboxing with [Bubblewrap](https://github.com/containers/bubblewrap) via [AppManager](https://github.com/kem-a/AppManager) can make the font scale larger. You can scale it down in **Preferences** inside FFPWA Manager.
 
 ## Downloads
 
@@ -74,7 +76,7 @@ chmod +x FFPWA_Manager-*.AppImage
 If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu).
 
 ## Permissions
-Required permissions is because `firefoxpwa` needed it, `ffpwa-manager` just inherits them.
+These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
 | Directory | Reason | Permission | Needed |
 | --------- | ------ | ---------- | ------ |
 | ~/.local/share/firefoxpwa | `firefoxpwa`'s config, profiles, runtime. Depends on `FFPWA_USERDATA`  | Read & Write | yes |
@@ -85,14 +87,39 @@ Required permissions is because `firefoxpwa` needed it, `ffpwa-manager` just inh
 
 ## Building
 
+### From source
+Requires Rust 1.85+ (edition 2024), GTK 4.10+, libadwaita 1.5+, and their development headers.
 
-### AppImage
 ```bash
-rustc packaging/build-appimage.rs -o packaging/build-appimage
-./packaging/build-appimage
+# Fedora
+sudo dnf install gtk4-devel libadwaita-devel
+
+# Debian / Ubuntu
+sudo apt install libgtk-4-dev libadwaita-1-dev
 ```
 
-The AppImages and their `.zsync` files are written to `dist/`.
+Then:
+
+```bash
+cargo run
+```
+
+`rust-toolchain.toml` selects the stable toolchain with `rustfmt` and `clippy` when using rustup.
+
+### AppImage (x86_64)
+The builder is a stand-alone Rust program. Build it once, then run it whenever you need a package:
+
+```bash
+rustc packaging/build-appimage.rs -o packaging/build-appimage
+./packaging/build-appimage                 # both variants
+./packaging/build-appimage --standard      # standard only
+./packaging/build-appimage --bare          # bare only
+./packaging/build-appimage --update-tools  # refresh cached tools
+```
+
+The tools are downloaded to `tools/` on first use. Their checksums are printed so they can be pinned with `FFPWA_LINUXDEPLOY_SHA256`, `FFPWA_GTK_PLUGIN_SHA256`, and `FFPWA_APPIMAGETOOL_SHA256`. The URLs can be overridden with the matching `FFPWA_*_URL` variables. The builder also validates the generated desktop entry and AppStream metadata when `desktop-file-validate` and `appstreamcli` are installed.
+
+AppImages, their `.zsync` files, and `.sha256` checksums are written to `dist/`. Build on the oldest distribution you intend to support, since the standard AppImage still links against the build system's glibc.
 
 ## License
 This project is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).

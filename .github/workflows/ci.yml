@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            desktop-file-utils \
+            appstream
+
+      - name: Check
+        run: cargo check --all-targets
+
+      - name: Clippy
+        run: cargo clippy --all-targets
+
+      - name: Format check (non-blocking)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+
+      - name: Compile AppImage builder
+        run: rustc packaging/build-appimage.rs -o "$RUNNER_TEMP/build-appimage"
+
+      - name: Validate desktop entry and AppStream metadata
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          date="$(date +%F)"
+          metainfo="$RUNNER_TEMP/io.github.ralphocdol.ffpwamanager.metainfo.xml"
+
+          sed -e "s/@VERSION@/${version}/" -e "s/@DATE@/${date}/" \
+            packaging/io.github.ralphocdol.ffpwamanager.metainfo.xml > "$metainfo"
+
+          desktop-file-validate packaging/io.github.ralphocdol.ffpwamanager.desktop
+          appstreamcli validate --no-net "$metainfo"
