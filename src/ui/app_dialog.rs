@@ -78,6 +78,7 @@ struct Form {
     browser_row: adw::SwitchRow,
     icon_file_btn: gtk::Button,
     icon_clear_btn: gtk::Button,
+    icon_embed_btn: gtk::Button,
     icon_data: RefCell<Option<String>>,
 }
 
@@ -106,6 +107,22 @@ impl Form {
             .visible(false)
             .build();
         icon_row.add_suffix(&icon_clear_btn);
+
+        // For a web address: download it and embed a square PNG instead
+        let icon_embed_btn = gtk::Button::builder()
+            .icon_name(first_icon(&[
+                "folder-download-symbolic",
+                "document-save-symbolic",
+                "go-down-symbolic",
+            ]))
+            .tooltip_text(format!(
+                "Download it and embed it as a {ICON_SIZE}×{ICON_SIZE} PNG"
+            ))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .visible(false)
+            .build();
+        icon_row.add_suffix(&icon_embed_btn);
 
         let icon_file_btn = gtk::Button::builder()
             .icon_name(first_icon(&[
@@ -142,6 +159,7 @@ impl Form {
                 app.is_some_and(|a| a.launch_on_browser()),
             ),
             icon_file_btn,
+            icon_embed_btn,
             icon_clear_btn,
             icon_data: RefCell::new(None),
         };
@@ -248,16 +266,30 @@ enum DefaultIcon {
     Texture(gtk::gdk::Texture),
 }
 
+const THEME_SIZES: [i32; 13] = [16, 22, 24, 32, 36, 48, 64, 72, 96, 128, 192, 256, 512];
+
+fn is_listed_size(width: i32, height: i32) -> bool {
+    width == height && THEME_SIZES.contains(&width)
+}
+
 struct Preview {
     root: gtk::Box,
     icon: gtk::Image,
     default_icon: RefCell<DefaultIcon>,
     showing_override: Cell<bool>,
     generation: Cell<u32>,
+    banner: adw::Banner,
+    hint: RefCell<Option<String>>,
+    embed_btn: gtk::Button,
 }
 
 impl Preview {
-    fn new(app: Option<&App>, form: &Rc<Form>, address: Option<&adw::EntryRow>) -> Rc<Self> {
+    fn new(
+        app: Option<&App>,
+        form: &Rc<Form>,
+        address: Option<&adw::EntryRow>,
+        banner: &adw::Banner,
+    ) -> Rc<Self> {
         let default_icon = match app {
             // Installed apps have their icon registered in the icon theme under this name
             Some(app) => DefaultIcon::Theme(format!("FFPWA-{}", app.ulid)),
@@ -332,6 +364,9 @@ impl Preview {
             default_icon: RefCell::new(default_icon),
             showing_override: Cell::new(false),
             generation: Cell::new(0),
+            banner: banner.clone(),
+            hint: RefCell::new(None),
+            embed_btn: form.icon_embed_btn.clone(),
         });
         preview.show_default();
 
@@ -371,9 +406,34 @@ impl Preview {
         }
     }
 
+    /// Shows (or removes) the size hint in the dialog's banner
+    fn set_size_hint(&self, size: Option<(i32, i32)>) {
+        self.embed_btn.set_visible(size.is_some());
+        match size {
+            Some((w, h)) => {
+                let text = format!(
+                    "This image is {w}×{h}. Launchers may not find icon sizes like this. \
+                     The download button on the Icon URL row embeds it as a {ICON_SIZE}×{ICON_SIZE} PNG."
+                );
+                self.banner.set_title(&text);
+                self.banner.set_button_label(None);
+                self.banner.set_revealed(true);
+                *self.hint.borrow_mut() = Some(text);
+            }
+            None => {
+                if let Some(text) = self.hint.borrow_mut().take() {
+                    if self.banner.title().as_str() == text {
+                        self.banner.set_revealed(false);
+                    }
+                }
+            }
+        }
+    }
+
     fn icon_url_changed(self: &Rc<Self>, url: String, initial: String) {
         let generation = self.generation.get().wrapping_add(1);
         self.generation.set(generation);
+        self.set_size_hint(None);
 
         if url.is_empty() || url == initial {
             self.show_default();
@@ -396,22 +456,26 @@ impl Preview {
 
         let preview = Rc::clone(self);
         adw::glib::timeout_add_local_once(Duration::from_millis(700), move || {
-            // Typing went on in the meantime
             if preview.generation.get() != generation {
                 return;
             }
             adw::glib::spawn_future_local(async move {
                 let result = adw::gio::spawn_blocking(move || detect::fetch_image(&url)).await;
-                // The field changed while downloading
                 if preview.generation.get() != generation {
                     return;
                 }
                 match result {
                     Ok(Ok(bytes)) => {
+                        // SVGs scale on their own, so their size doesn't matter
+                        let is_svg = sniff_image_type(&bytes) == Some("image/svg+xml");
                         match gtk::gdk::Texture::from_bytes(&adw::glib::Bytes::from_owned(bytes)) {
                             Ok(texture) => {
                                 preview.showing_override.set(true);
                                 preview.icon.set_paintable(Some(&texture));
+                                let (w, h) = (texture.width(), texture.height());
+                                if !is_svg && !is_listed_size(w, h) {
+                                    preview.set_size_hint(Some((w, h)));
+                                }
                             }
                             Err(_) => preview.show_broken(),
                         }
@@ -452,15 +516,62 @@ fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there
+/// Edge length of the square PNG that local images are converted to. FirefoxPWA names
+/// the icon folder after the image's exact size, and hicolor only has certain sizes;
+/// 256 matches its 256x256 folder, which serves requests from 64 to 256 px.
+/// (Use 512 for a sharper icon at larger sizes, at a bigger file.)
+const ICON_SIZE: i32 = 256;
+
+/// Scale an image to fit ICON_SIZE x ICON_SIZE, centered on a transparent square,
+/// and return it as PNG bytes. Returns None if GTK can't read the image.
+fn to_square_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
+
+    let stream = adw::gio::MemoryInputStream::from_bytes(&adw::glib::Bytes::from(bytes));
+    let scaled = Pixbuf::from_stream_at_scale(
+        &stream,
+        ICON_SIZE,
+        ICON_SIZE,
+        true,
+        adw::gio::Cancellable::NONE,
+    )
+    .ok()?;
+
+    // Always a full square, so a wide or tall image can't end up in a folder like 256x200
+    let canvas = Pixbuf::new(Colorspace::Rgb, true, 8, ICON_SIZE, ICON_SIZE)?;
+    canvas.fill(0x0000_0000);
+
+    let (w, h) = (scaled.width(), scaled.height());
+    scaled.copy_area(0, 0, w, h, &canvas, (ICON_SIZE - w) / 2, (ICON_SIZE - h) / 2);
+
+    Some(gtk::gdk::Texture::for_pixbuf(&canvas).save_to_png_bytes().to_vec())
+}
+
+/// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there.
+/// Raster images are first converted to a square PNG (see `to_square_png`).
 fn icon_data_url(bytes: &[u8]) -> Result<String, &'static str> {
-    const MAX_BYTES: usize = 500_000;
-    if bytes.len() > MAX_BYTES {
-        return Err("That image is too large (500 KB at most)");
+    const MAX_INPUT: usize = 10_000_000; // only so a huge file can't stall the app
+    const MAX_SVG: usize = 500_000; // SVGs are stored as they are, so they need a cap
+
+    if bytes.len() > MAX_INPUT {
+        return Err("That file is too large (10 MB at most)");
     }
     let mime = sniff_image_type(bytes)
         .ok_or("That doesn't look like a PNG, JPEG, GIF, WebP, ICO or SVG image")?;
-    Ok(format!("data:{mime};base64,{}", adw::glib::base64_encode(bytes)))
+
+    // SVGs scale on their own; everything else becomes a square PNG
+    let (mime, data) = if mime == "image/svg+xml" {
+        if bytes.len() > MAX_SVG {
+            return Err("That SVG is too large (500 KB at most)");
+        }
+        (mime, bytes.to_vec())
+    } else {
+        let png = to_square_png(bytes)
+            .ok_or("This system can't read that image format (try PNG or JPEG)")?;
+        ("image/png", png)
+    };
+
+    Ok(format!("data:{mime};base64,{}", adw::glib::base64_encode(&data)))
 }
 
 /// The clear button, plus a guard for pasted data: URIs (a long line freezes the text field)
@@ -474,11 +585,14 @@ fn wire_icon_field(form: &Rc<Form>) {
         let form = Rc::clone(form);
         move |row| {
             if form.icon_data.borrow().is_some() {
-                return; // already an embedded image
+                return; // already a local image
             }
             let text = row.text();
             if text.starts_with("data:") && text.len() > 256 {
-                form.set_icon_data(text.trim().to_string());
+                let uri = decode_data_url(&text)
+                    .and_then(|bytes| icon_data_url(&bytes).ok())
+                    .unwrap_or_else(|| text.trim().to_string());
+                form.set_icon_data(uri);
             }
         }
     });
@@ -548,6 +662,47 @@ fn wire_icon_file_button(form: &Rc<Form>, banner: &adw::Banner) {
     });
 }
 
+/// Download the image behind an Icon URL and embed it as a square PNG
+fn wire_icon_embed_button(form: &Rc<Form>, banner: &adw::Banner) {
+    form.icon_embed_btn.connect_clicked({
+        let form = Rc::clone(form);
+        let banner = banner.clone();
+        move |btn| {
+            let url = form.icon_url();
+            let requested = url.clone();
+            banner.set_revealed(false);
+            btn.set_sensitive(false);
+
+            let btn = btn.clone();
+            let form = Rc::clone(&form);
+            let banner = banner.clone();
+            adw::glib::spawn_future_local(async move {
+                let result = adw::gio::spawn_blocking(move || detect::fetch_image(&url)).await;
+                btn.set_sensitive(true);
+
+                // The field was edited while downloading: this image is stale
+                if form.icon_url() != requested {
+                    return;
+                }
+
+                let fail = |message: &str| {
+                    banner.set_title(message);
+                    banner.set_button_label(None);
+                    banner.set_revealed(true);
+                };
+                match result {
+                    Ok(Ok(bytes)) => match icon_data_url(&bytes) {
+                        Ok(uri) => form.set_icon_data(uri),
+                        Err(message) => fail(message),
+                    },
+                    Ok(Err(e)) => fail(&format!("Could not download the image: {e}")),
+                    Err(_) => fail("The download failed unexpectedly"),
+                }
+            });
+        }
+    });
+}
+
 /// Edit only: read-only ID with a copy button, and the profile it belongs to
 fn edit_info_group(app: &App, profile_name: &str) -> adw::PreferencesGroup {
     let id_row = adw::ActionRow::builder()
@@ -601,17 +756,19 @@ pub fn present(
     let form = Rc::new(Form::new(edit_app));
     let add = add_args.map(|profiles| AddForm::new(profiles));
     wire_icon_field(&form);
-    let preview = Preview::new(edit_app, &form, add.as_ref().map(|a| &a.url_row));
+
+    let links = adw::PreferencesGroup::new();
+    links.add(&form.start_row);
+    links.add(&form.icon_row);
+
+    let banner = adw::Banner::builder().use_markup(false).build();
+    let preview = Preview::new(edit_app, &form, add.as_ref().map(|a| &a.url_row), &banner);
 
     let details = adw::PreferencesGroup::new();
     details.add(&form.name_row);
     details.add(&form.desc_row);
     details.add(&form.cats.row);
     details.add(&form.keys.row);
-
-    let links = adw::PreferencesGroup::new();
-    links.add(&form.start_row);
-    links.add(&form.icon_row);
 
     let options = adw::PreferencesGroup::new();
     options.add(&form.login_row);
@@ -663,8 +820,8 @@ pub fn present(
         .child(&columns)
         .build();
 
-    let banner = adw::Banner::builder().use_markup(false).build();
     wire_icon_file_button(&form, &banner);
+    wire_icon_embed_button(&form, &banner);
 
     let cancel = gtk::Button::with_label("Close");
 
