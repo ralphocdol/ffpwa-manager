@@ -3,3 +3,5 @@
 /tools
 /packaging/build-appimage
 /dist
+.vscode/
+.idea/

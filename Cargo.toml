@@ -2,6 +2,10 @@
 name = "ffpwa-manager"
 version = "0.1.0-beta.1"
 edition = "2024"
+rust-version = "1.85"
+description = "A GTK4 and libadwaita frontend for managing firefoxpwa web apps"
+repository = "https://github.com/ralphocdol/ffpwa-manager"
+authors = ["Ralph Ocdol"]
 license = "GPL-3.0-or-later"
 
 [dependencies]
