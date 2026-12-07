@@ -11,6 +11,10 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const ID: &str = "io.github.ralphocdol.ffpwamanager";
 const BIN: &str = "ffpwa-manager";
 
+const GH_USER: &str = "ralphocdol";
+const GH_REPO: &str = "ffpwa-manager";
+const UPDATE_CHANNEL: &str = "latest-all";
+
 const LINUXDEPLOY_URL: &str = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage";
 const GTK_PLUGIN_URL: &str = "https://raw.githubusercontent.com/ralphocdol/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh";
 const APPIMAGETOOL_URL: &str = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
@@ -148,6 +152,12 @@ fn run() -> Result<()> {
     Ok(())
 }
 
+fn update_information(variant: &str) -> String {
+    format!(
+        "gh-releases-zsync|{GH_USER}|{GH_REPO}|{UPDATE_CHANNEL}|FFPWA_Manager-*-{variant}-x86_64.AppImage.zsync"
+    )
+}
+
 /// Bundles GTK4, libadwaita and everything they need.
 fn build_standard(
     root: &Path,
@@ -201,10 +211,7 @@ fn build_standard(
         .env("NO_STRIP", "1")
         .env("LINUXDEPLOY_OUTPUT_VERSION", version)
         .env("LDAI_OUTPUT", &output_path)
-        .env(
-            "LDAI_UPDATE_INFORMATION",
-            format!("gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"),
-        )
+        .env("LDAI_UPDATE_INFORMATION", update_information("standard"))
         .arg("--appdir")
         .arg(&appdir)
         .args(["--output", "appimage"]);
@@ -254,9 +261,7 @@ fn build_bare(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &st
     tool.current_dir(dist)
         .env("ARCH", "x86_64")
         .arg("-u")
-        .arg(format!(
-            "gh-releases-zsync|ralphocdol|ffpwa-manager|latest|{package_name}.zsync"
-        ))
+        .arg(update_information("bare"))
         .arg(&appdir)
         .arg(&output);
     run_command(&mut tool, "appimagetool")?;
