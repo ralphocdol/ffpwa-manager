@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::connector;
 use crate::settings::{self, Settings};
+use crate::ui::util::first_icon;
 
 static RUNTIME_OPTIONS: [(&str, &str, &str); 5] = [
     ("runtime_enable_wayland", "Use Wayland", "Sets MOZ_ENABLE_WAYLAND for web apps"),
@@ -120,6 +121,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
 
     let dialog = adw::PreferencesDialog::new();
     dialog.set_title("FirefoxPWA Settings");
+    dialog.set_content_width(640);
+    dialog.set_content_height(460);
 
     // Runtime options
     let options = adw::PreferencesGroup::builder()
@@ -310,19 +313,40 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
 
     let locations = adw::PreferencesGroup::builder()
         .title("Locations")
-        .description(format!(
-            "The data directory is passed to the connector as FFPWA_USERDATA so the manager and firefoxpwa always use the same data. These paths are stored in {}",
-            settings::settings_dir().display()
-        ))
+        .description("The data directory is passed to the connector as FFPWA_USERDATA so the manager and firefoxpwa always use the same data.")
         .build();
     locations.add(&data_row);
     locations.add(&connector_row);
 
-    let page = adw::PreferencesPage::new();
-    page.add(&locations);
-    page.add(&options);
-    page.add(&versions);
-    dialog.add(&page);
+    let locations_page = adw::PreferencesPage::builder()
+        .title("Locations")
+        .icon_name(first_icon(&["folder-symbolic", "folder-open-symbolic"]))
+        .build();
+    locations_page.add(&locations);
+
+    let runtime_page = adw::PreferencesPage::builder()
+        .title("Runtime")
+        .icon_name(first_icon(&[
+            "preferences-system-symbolic",
+            "applications-system-symbolic",
+            "emblem-system-symbolic",
+        ]))
+        .build();
+    runtime_page.add(&options);
+
+    let versions_page = adw::PreferencesPage::builder()
+        .title("Versions")
+        .icon_name(first_icon(&[
+            "dialog-information-symbolic",
+            "help-about-symbolic",
+            "info-symbolic",
+        ]))
+        .build();
+    versions_page.add(&versions);
+
+    dialog.add(&runtime_page);
+    dialog.add(&locations_page);
+    dialog.add(&versions_page);
 
     reload();
     dialog.present(Some(parent));
