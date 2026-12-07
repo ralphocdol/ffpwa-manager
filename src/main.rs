@@ -7,7 +7,7 @@ mod detect;
 
 use adw::prelude::*;
 use libadwaita as adw;
-use adw::{gio, glib};
+use adw::{gio, glib, gtk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
@@ -178,6 +178,27 @@ fn main() -> glib::ExitCode {
         });
         app.add_action(&focus_search);
         app.set_accels_for_action("app.focus-search", &["<Primary>f"]);
+
+        // "/" focuses the search bar too. A bubble-phase controller is used so
+        // text inputs still receive the slash when the user is typing.
+        let slash_search = gtk::EventControllerKey::new();
+        slash_search.connect_key_pressed({
+            let content = content.clone();
+            move |_, key, _, modifiers| {
+                let typing = modifiers.intersects(
+                    gtk::gdk::ModifierType::CONTROL_MASK
+                        | gtk::gdk::ModifierType::ALT_MASK
+                        | gtk::gdk::ModifierType::SUPER_MASK,
+                );
+                if key == gtk::gdk::Key::slash && !typing {
+                    content.focus_search();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        });
+        window.add_controller(slash_search);
 
         // Edit profile
         content.edit_button.connect_clicked({

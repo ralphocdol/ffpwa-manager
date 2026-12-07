@@ -128,7 +128,7 @@ impl Content {
 
         let search_toggle = gtk::ToggleButton::builder()
             .icon_name("edit-find-symbolic")
-            .tooltip_text("Search web apps (Ctrl+F)")
+            .tooltip_text("Search web apps (Ctrl+F or /)")
             .visible(false)
             .build();
 
