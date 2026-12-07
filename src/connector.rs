@@ -15,6 +15,9 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
     if let Some(dir) = settings.data_dir_override() {
         command.env("FFPWA_USERDATA", dir);
     }
+    if let Some(dir) = settings.sys_dir_override() {
+        command.env("FFPWA_SYSDATA", dir);
+    }
     clean_appimage_env(&mut command);
     let mut child = command
         .stdin(Stdio::piped())

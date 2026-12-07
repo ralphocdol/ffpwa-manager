@@ -7,6 +7,8 @@ use std::sync::{OnceLock, RwLock};
 pub struct Settings {
     /// firefoxpwa's user data directory. None = firefoxpwa's own default.
     pub data_dir: Option<PathBuf>,
+    /// firefoxpwa's system data directory. None = firefoxpwa's own default.
+    pub sys_dir: Option<PathBuf>,
     /// firefoxpwa-connector executable. None = default location.
     pub connector: Option<PathBuf>,
     /// Text size of this app in percent. None = 100% (follow the system as is).
@@ -49,6 +51,18 @@ impl Settings {
         PathBuf::from("/usr/libexec/firefoxpwa-connector")
     }
 
+    /// Mirrors firefoxpwa: FFPWA_SYSDATA wins, then the packaged default.
+    pub fn default_sys_dir() -> PathBuf {
+        if let Some(value) = std::env::var_os("FFPWA_SYSDATA") {
+            let text = value.to_string_lossy();
+            return match text.strip_prefix('~') {
+                Some(rest) => home().join(rest.trim_start_matches('/')),
+                None => PathBuf::from(text.to_string()),
+            };
+        }
+        PathBuf::from("/usr/share/firefoxpwa/")
+    }
+
     pub fn data_dir(&self) -> PathBuf {
         self.data_dir.clone().unwrap_or_else(Self::default_data_dir)
     }
@@ -56,6 +70,15 @@ impl Settings {
     /// Some only when overridden, so the connector keeps its own defaults otherwise.
     pub fn data_dir_override(&self) -> Option<&Path> {
         self.data_dir.as_deref()
+    }
+
+    pub fn sys_dir(&self) -> PathBuf {
+        self.sys_dir.clone().unwrap_or_else(Self::default_sys_dir)
+    }
+
+    /// Some only when overridden, so the connector keeps its own defaults otherwise.
+    pub fn sys_dir_override(&self) -> Option<&Path> {
+        self.sys_dir.as_deref()
     }
 
     pub fn config_file(&self) -> PathBuf {

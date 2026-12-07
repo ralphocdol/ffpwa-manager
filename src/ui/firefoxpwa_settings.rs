@@ -276,7 +276,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
 
     // Locations
     let data_row = path_row(
-        "Data directory",
+        "Data directory (FFPWA_USERDATA)",
         &current.data_dir(),
         Settings::default_data_dir(),
         true,
@@ -286,6 +286,24 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
             move |value| {
                 let mut s = settings::get();
                 s.data_dir = value;
+                settings::set(s);
+                on_changed();
+                reload();
+            }
+        },
+    );
+
+    let sys_row = path_row(
+        "System data directory (FFPWA_SYSDATA)",
+        &current.sys_dir(),
+        Settings::default_sys_dir(),
+        true,
+        {
+            let on_changed = Rc::clone(&on_changed);
+            let reload = Rc::clone(&reload);
+            move |value| {
+                let mut s = settings::get();
+                s.sys_dir = value;
                 settings::set(s);
                 on_changed();
                 reload();
@@ -312,14 +330,15 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
     );
 
     let locations = adw::PreferencesGroup::builder()
-        .title("Locations")
-        .description("The data directory is passed to the connector as FFPWA_USERDATA so the manager and firefoxpwa always use the same data.")
+        .title("Installation Directories")
+        .description("The directories where firefoxpwa installs and keeps its data.")
         .build();
     locations.add(&data_row);
+    locations.add(&sys_row);
     locations.add(&connector_row);
 
     let locations_page = adw::PreferencesPage::builder()
-        .title("Locations")
+        .title("Directories")
         .icon_name(first_icon(&["folder-symbolic", "folder-open-symbolic"]))
         .build();
     locations_page.add(&locations);
