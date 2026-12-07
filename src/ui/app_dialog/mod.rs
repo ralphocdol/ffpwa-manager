@@ -73,13 +73,11 @@ struct Form {
 
 impl Form {
     fn new(app: Option<&App>) -> Self {
-        let optional = if app.is_some() { "" } else { " (optional)" };
-
         let saved_icon = app.map(|a| a.icon_url()).unwrap_or_default();
         let icon_is_data = saved_icon.starts_with("data:");
 
         let icon_row = entry(
-            &format!("Icon URL Override{optional}"),
+            "Icon URL Override",
             if icon_is_data { "" } else { saved_icon.as_str() },
         );
 
@@ -133,7 +131,7 @@ impl Form {
             cats: TagPicker::new("Categories", app.map(|a| a.categories()).unwrap_or_default()),
             keys: TagPicker::new("Keywords", app.map(|a| a.keywords()).unwrap_or_default()),
             start_row: entry(
-                &format!("Start URL{optional}"),
+                "Start URL",
                 &app.map(|a| a.start_url()).unwrap_or_default(),
             ),
             icon_row,

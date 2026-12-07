@@ -33,6 +33,9 @@ impl AddForm {
         url_row.add_suffix(&detect_btn);
 
         let manifest_row = entry("Manifest URL", "");
+        manifest_row.set_tooltip_text(Some(
+            "Leave empty to install the website address without a manifest",
+        ));
 
         // "+ New Profile" first, then the existing profiles
         let mut labels: Vec<&str> = vec!["+ New Profile"];
@@ -102,18 +105,24 @@ pub(super) fn wire_add(
         .build();
     header.pack_end(&install);
 
-    // Install needs a manifest URL (typed or detected) and a name
+    // Install needs a name and either a manifest URL or a website address
     let update_install: Rc<dyn Fn()> = Rc::new({
         let install = install.clone();
+        let url_row = url_row.clone();
         let manifest_row = manifest_row.clone();
         let form = Rc::clone(form);
         move || {
-            install.set_sensitive(
-                !manifest_row.text().trim().is_empty() && !form.name_row.text().trim().is_empty(),
-            );
+            let named = !form.name_row.text().trim().is_empty();
+            let located = !manifest_row.text().trim().is_empty()
+                || !url_row.text().trim().is_empty();
+            install.set_sensitive(named && located);
         }
     });
     manifest_row.connect_changed({
+        let update_install = Rc::clone(&update_install);
+        move |_| update_install()
+    });
+    url_row.connect_changed({
         let update_install = Rc::clone(&update_install);
         move |_| update_install()
     });
@@ -222,13 +231,14 @@ pub(super) fn wire_add(
         let banner = banner.clone();
         let dialog = dialog.clone();
         let form = Rc::clone(form);
+        let url_row = url_row.clone();
         let manifest_row = manifest_row.clone();
         let profile_row = profile_row.clone();
         let new_profile_row = new_profile_row.clone();
         let detected = Rc::clone(&detected);
         let created = Rc::clone(&created);
         move |_| {
-            let manifest_url = manifest_row.text().trim().to_string();
+            let mut manifest_url = manifest_row.text().trim().to_string();
             let found = detected
                 .borrow()
                 .clone()
@@ -267,9 +277,29 @@ pub(super) fn wire_add(
                 .map(|f| f.keywords.as_slice())
                 .unwrap_or(&[]);
 
+            // No manifest: install the website address directly.
+            let document_url = if manifest_url.is_empty() {
+                match detect::manifestless_install(
+                    &url_row.text(),
+                    opt(&form.start_row.text()).as_deref(),
+                ) {
+                    Ok((manifest, document)) => {
+                        manifest_url = manifest;
+                        Some(document)
+                    }
+                    Err(e) => {
+                        banner.set_title(&e);
+                        banner.set_revealed(true);
+                        return;
+                    }
+                }
+            } else {
+                found.as_ref().map(|f| f.document_url.clone())
+            };
+
             let params = SiteInstall {
                 manifest_url,
-                document_url: found.as_ref().map(|f| f.document_url.clone()),
+                document_url,
                 name,
                 description,
                 start_url: opt(&form.start_row.text()),
