@@ -113,9 +113,12 @@ pub(super) fn wire_add(
         let form = Rc::clone(form);
         move || {
             let named = !form.name_row.text().trim().is_empty();
+            let address = url_row.text();
+            let address_ok =
+                address.trim().is_empty() || detect::is_valid_address(&address);
             let located = !manifest_row.text().trim().is_empty()
-                || !url_row.text().trim().is_empty();
-            install.set_sensitive(named && located);
+                || !address.trim().is_empty();
+            install.set_sensitive(named && address_ok && located);
         }
     });
     manifest_row.connect_changed({

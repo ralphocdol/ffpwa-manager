@@ -321,6 +321,11 @@ pub fn manifestless_install(
     Ok((data_manifest_url(&manifest), document.to_string()))
 }
 
+/// Whether the input is a usable http(s) website address.
+pub fn is_valid_address(input: &str) -> bool {
+    parse_page(input).is_ok()
+}
+
 /// Accepts "example.com" and "localhost:8080" by adding https:// when needed.
 fn parse_page(input: &str) -> Result<Url, String> {
     let input = input.trim();
@@ -328,11 +333,33 @@ fn parse_page(input: &str) -> Result<Url, String> {
         return Err("Enter a website address".into());
     }
 
-    Url::parse(input)
+    let url = Url::parse(input)
         .ok()
         .filter(|u| u.has_host())
         .or_else(|| Url::parse(&format!("https://{input}")).ok())
-        .ok_or_else(|| "That doesn't look like a valid address".to_string())
+        .filter(|u| matches!(u.scheme(), "http" | "https"))
+        .ok_or_else(|| "That doesn't look like a valid address".to_string())?;
+
+    if !is_website_host(&url) {
+        return Err("Enter a full website address, like example.com".into());
+    }
+
+    Ok(url)
+}
+
+/// A bare word is not a website address. Domains need a dot (or be localhost);
+/// IP addresses are accepted as they are.
+fn is_website_host(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(_) | url::Host::Ipv6(_)) => true,
+        Some(url::Host::Domain(host)) => {
+            let host = host.trim_end_matches('.');
+            host.eq_ignore_ascii_case("localhost")
+                || host.to_ascii_lowercase().ends_with(".localhost")
+                || host.contains('.')
+        }
+        None => false,
+    }
 }
 
 /// The text inside a data: URL (base64 or percent-encoded)
