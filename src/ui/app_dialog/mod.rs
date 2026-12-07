@@ -188,7 +188,7 @@ impl Form {
 /// Edit only: read-only ID with a copy button, and the profile it belongs to
 fn edit_info_group(app: &App, profile_name: &str) -> adw::PreferencesGroup {
     let id_row = adw::ActionRow::builder()
-        .title("ID")
+        .title("Web App ID")
         .subtitle(app.ulid.as_str())
         .subtitle_selectable(true)
         .css_classes(["property"])
