@@ -70,7 +70,6 @@ impl Content {
         let description = gtk::Label::builder()
             .halign(gtk::Align::Start)
             .wrap(true)
-            .lines(3)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["dimmed"])
             .build();
