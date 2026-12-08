@@ -109,12 +109,16 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
     )?;
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::rewrite_launcher(&u.id)?;
+        crate::launcher::patch_system_integration()?;
     }
     Ok(())
 }
 
 pub fn uninstall_site(id: &str) -> Result<(), String> {
     call("UninstallSite", json!({ "id": id }))?;
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        crate::launcher::remove_launcher(id)?;
+    }
     Ok(())
 }
 
@@ -156,6 +160,7 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
         .ok_or_else(|| "no web app id in response".to_string())?;
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::rewrite_launcher(&id)?;
+        crate::launcher::patch_system_integration()?;
     }
     Ok(id)
 }
