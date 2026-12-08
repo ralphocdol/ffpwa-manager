@@ -95,7 +95,7 @@ fn build_flatpak(
     runtime: &str,
     sdk: &str,
 ) -> Result<()> {
-    let package_name = format!("FFPWA_Manager-{version}-bare.flatpak");
+    let package_name = format!("FFPWA_Manager-{version}.flatpak");
     let build_dir = build.join("flatpak");
     let repo_dir = build.join("flatpak-repo");
     let output_path = dist.join(&package_name);
@@ -346,7 +346,7 @@ fn remove_dir_if_exists(path: &Path) -> Result<()> {
 }
 
 fn clear_dist_artifacts(dist: &Path, version: &str) -> Result<()> {
-    let package_name = format!("FFPWA_Manager-{version}-bare.flatpak");
+    let package_name = format!("FFPWA_Manager-{version}.flatpak");
     let bundle = dist.join(&package_name);
     if bundle.exists() {
         fs::remove_file(&bundle)?;
