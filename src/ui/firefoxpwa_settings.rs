@@ -135,6 +135,12 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
     // Versions
     let native_row = info_row("Native program", "Loading…");
     let runtime_row = info_row("Firefox runtime", "Loading…");
+    let runtime_button = gtk::Button::builder()
+        .label("Install…")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Download and install the Firefox runtime")
+        .build();
+    runtime_row.add_suffix(&runtime_button);
     let versions = adw::PreferencesGroup::builder().title("Versions").build();
     versions.add(&native_row);
     versions.add(&runtime_row);
@@ -143,6 +149,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
     let reload: Rc<dyn Fn()> = Rc::new({
         let native_row = native_row.clone();
         let runtime_row = runtime_row.clone();
+        let runtime_button = runtime_button.clone();
         let options = options.clone();
         let option_rows = Rc::clone(&option_rows);
         let generation = Rc::clone(&generation);
@@ -153,6 +160,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
 
             native_row.set_subtitle("Loading…");
             runtime_row.set_subtitle("Loading…");
+            runtime_button.set_sensitive(false);
             for w in option_rows.borrow_mut().drain(..) {
                 options.remove(&w);
             }
@@ -164,6 +172,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
             glib::spawn_future_local({
                 let native_row = native_row.clone();
                 let runtime_row = runtime_row.clone();
+                let runtime_button = runtime_button.clone();
                 let generation = Rc::clone(&generation);
                 async move {
                     let result = gio::spawn_blocking(connector::system_versions).await;
@@ -174,9 +183,16 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                         Ok(Ok((native, runtime))) => {
                             native_row
                                 .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
+                            let installed = runtime.is_some();
                             runtime_row.set_subtitle(
                                 &runtime.unwrap_or_else(|| "Not installed".to_string()),
                             );
+                            runtime_button.set_label(if installed {
+                                "Reinstall…"
+                            } else {
+                                "Install…"
+                            });
+                            runtime_button.set_sensitive(true);
                         }
                         other => {
                             let message = match other {
@@ -185,6 +201,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                             };
                             native_row.set_subtitle(&message);
                             runtime_row.set_subtitle("Unknown");
+                            runtime_button.set_sensitive(false);
                         }
                     }
                 }
@@ -270,6 +287,65 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                         }
                     }
                 }
+            });
+        }
+    });
+
+    // Runtime installation by the firefoxpwa-connector.
+    runtime_button.connect_clicked({
+        let dialog = dialog.clone();
+        let runtime_row = runtime_row.clone();
+        let runtime_button = runtime_button.clone();
+        let reload = Rc::clone(&reload);
+        move |_| {
+            let alert = adw::AlertDialog::builder()
+                .heading("Install the runtime?")
+                .body("Web apps need a separate Mozilla Firefox runtime where they will run. Pressing the button below will automatically download the unmodified Mozilla Firefox from the Mozilla servers and locally modify it with the required modifications.\n\nThis can take several minutes.")
+                .build();
+            alert.add_response("cancel", "Cancel");
+            alert.add_response("install", "Install the runtime");
+            alert.set_response_appearance("install", adw::ResponseAppearance::Suggested);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+
+            let dialog = dialog.clone();
+            let runtime_row = runtime_row.clone();
+            let runtime_button = runtime_button.clone();
+            let reload = Rc::clone(&reload);
+            let parent = dialog.clone();
+            alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
+                if response != "install" {
+                    return;
+                }
+
+                let previous_label = runtime_button
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| "Install…".to_string());
+                runtime_button.set_sensitive(false);
+                runtime_button.set_label("Installing…");
+                runtime_row.set_subtitle("Installing… This can take several minutes.");
+
+                let dialog = dialog.clone();
+                let runtime_button = runtime_button.clone();
+                let reload = Rc::clone(&reload);
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(connector::install_runtime).await;
+                    match result {
+                        Ok(Ok(())) => {
+                            dialog.add_toast(adw::Toast::new("Firefox runtime installed"));
+                        }
+                        Ok(Err(e)) => {
+                            runtime_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new(&e));
+                        }
+                        Err(_) => {
+                            runtime_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new("Installing the runtime failed"));
+                        }
+                    }
+                    reload();
+                });
             });
         }
     });

@@ -170,6 +170,12 @@ pub fn system_versions() -> Result<(Option<String>, Option<String>), String> {
     Ok((get("firefoxpwa"), get("firefox")))
 }
 
+/// Downloads the unmodified Mozilla Firefox and installs it as firefoxpwa's runtime.
+pub fn install_runtime() -> Result<(), String> {
+    call("InstallRuntime", Value::Null)?;
+    Ok(())
+}
+
 /// AppImage launchers change the environment for the bundled libraries.
 /// The connector launches Firefox, so it must not inherit those changes.
 fn clean_appimage_env(command: &mut Command) {
