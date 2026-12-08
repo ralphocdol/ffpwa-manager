@@ -95,6 +95,25 @@ fn extract_into(
     replace_file(&source_connector, &connector)?;
     replace_dir(&source_share, &share_dir.join("firefoxpwa"))?;
 
+    for (source, destination) in [
+        (
+            staging.join("usr/share/doc/firefoxpwa"),
+            share_dir.join("doc/firefoxpwa"),
+        ),
+        (
+            staging.join("usr/share/licenses/firefoxpwa"),
+            share_dir.join("licenses/firefoxpwa"),
+        ),
+    ] {
+        if source.is_dir() {
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+            }
+            replace_dir(&source, &destination)?;
+        }
+    }
+
     set_executable(&firefoxpwa)?;
     set_executable(&connector)?;
     Ok(())
@@ -198,6 +217,13 @@ mod tests {
                 .permissions(0o644),
             )
             .unwrap();
+        builder
+            .with_file_contents(
+                "firefoxpwa copyright".to_string().into_bytes(),
+                rpm::FileOptions::new("/usr/share/licenses/firefoxpwa/copyright")
+                    .permissions(0o644),
+            )
+            .unwrap();
         let package = builder.build().unwrap();
 
         let _ = fs::remove_dir_all(&root);
@@ -211,6 +237,11 @@ mod tests {
         assert!(
             bin_dir
                 .join("share/firefoxpwa/userchrome/pwa/utils/systemIntegration.sys.mjs")
+                .is_file()
+        );
+        assert!(
+            bin_dir
+                .join("share/licenses/firefoxpwa/copyright")
                 .is_file()
         );
 
