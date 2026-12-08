@@ -14,6 +14,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
 
+#[derive(Clone, Copy, PartialEq)]
+enum SetupState {
+    Ready,
+    ConnectorMissing,
+    RuntimeMissing,
+}
+
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
@@ -129,6 +136,72 @@ fn main() -> glib::ExitCode {
             .default_height(710)
             .content(&split)
             .build();
+
+        let setup_state = Rc::new(Cell::new(SetupState::Ready));
+        let setup_generation = Rc::new(Cell::new(0u32));
+        let refresh_setup: Rc<dyn Fn()> = Rc::new({
+            let content = content.clone();
+            let setup_state = Rc::clone(&setup_state);
+            let setup_generation = Rc::clone(&setup_generation);
+            move || {
+                let id = setup_generation.get().wrapping_add(1);
+                setup_generation.set(id);
+                let content = content.clone();
+                let setup_state = Rc::clone(&setup_state);
+                let setup_generation = Rc::clone(&setup_generation);
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(connector::system_versions).await;
+                    if setup_generation.get() != id {
+                        return;
+                    }
+                    let state = match result {
+                        Ok(Ok((_, Some(_)))) => SetupState::Ready,
+                        Ok(Ok((_, None))) => SetupState::RuntimeMissing,
+                        _ => SetupState::ConnectorMissing,
+                    };
+                    setup_state.set(state);
+
+                    if state == SetupState::Ready {
+                        content.banner.set_revealed(false);
+                        return;
+                    }
+
+                    content.banner.set_title(match state {
+                        SetupState::ConnectorMissing => {
+                            "firefoxpwa-connector is not installed or can't be started"
+                        }
+                        SetupState::RuntimeMissing => "The Firefox runtime is not installed",
+                        SetupState::Ready => unreachable!(),
+                    });
+                    content.banner.set_button_label(Some(match state {
+                        SetupState::ConnectorMissing => "Settings",
+                        SetupState::RuntimeMissing => "Install",
+                        SetupState::Ready => unreachable!(),
+                    }));
+                    content.banner.set_revealed(true);
+                });
+            }
+        });
+
+        content.banner.connect_button_clicked({
+            let setup_state = Rc::clone(&setup_state);
+            let window = window.clone();
+            let reload = Rc::clone(&reload);
+            let refresh_setup = Rc::clone(&refresh_setup);
+            move |_| {
+                let page = match setup_state.get() {
+                    SetupState::ConnectorMissing => ui::firefoxpwa_settings::Page::Directories,
+                    SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Versions,
+                    SetupState::Ready => return,
+                };
+                let reload = Rc::clone(&reload);
+                let refresh_setup = Rc::clone(&refresh_setup);
+                ui::firefoxpwa_settings::present(&window, page, move || {
+                    reload(0);
+                    refresh_setup();
+                });
+            }
+        });
 
         // Narrow window: the sidebar overlays the content instead of sitting beside it
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -350,9 +423,18 @@ fn main() -> glib::ExitCode {
         ffpwa.connect_activate({
             let window = window.clone();
             let reload = Rc::clone(&reload);
+            let refresh_setup = Rc::clone(&refresh_setup);
             move |_, _| {
                 let reload = Rc::clone(&reload);
-                ui::firefoxpwa_settings::present(&window, move || reload(0));
+                let refresh_setup = Rc::clone(&refresh_setup);
+                ui::firefoxpwa_settings::present(
+                    &window,
+                    ui::firefoxpwa_settings::Page::Runtime,
+                    move || {
+                        reload(0);
+                        refresh_setup();
+                    },
+                );
             }
         });
         app.add_action(&ffpwa);
@@ -377,8 +459,14 @@ fn main() -> glib::ExitCode {
         window.connect_is_active_notify({
             let sidebar = sidebar.clone();
             let focused_on_launch = Rc::clone(&focused_on_launch);
+            let refresh_setup = Rc::clone(&refresh_setup);
             move |w| {
-                if w.is_active() && !focused_on_launch.get() {
+                if !w.is_active() {
+                    return;
+                }
+                if focused_on_launch.get() {
+                    refresh_setup();
+                } else {
                     focused_on_launch.set(true);
                     if let Some(first) = sidebar.list.row_at_index(0) {
                         first.grab_focus();
@@ -387,6 +475,7 @@ fn main() -> glib::ExitCode {
             }
         });
 
+        refresh_setup();
         window.present();
     });
 

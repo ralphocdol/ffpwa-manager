@@ -15,6 +15,7 @@ pub struct Content {
     pub search_toggle: gtk::ToggleButton,
     pub search_clamp: adw::Clamp,
     pub search_bar: gtk::SearchBar,
+    pub banner: adw::Banner,
     search_entry: gtk::SearchEntry,
     bar_search_entry: gtk::SearchEntry,
     syncing: Rc<Cell<bool>>,
@@ -85,9 +86,15 @@ impl Content {
         profile.append(&title);
         profile.append(&description);
 
+        let banner = adw::Banner::builder()
+            .use_markup(false)
+            .css_classes(["warning"])
+            .build();
+
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
+        body.append(&banner);
         body.append(&profile);
         body.append(&stack);
 
@@ -195,6 +202,7 @@ impl Content {
             search_bar,
             search_entry,
             bar_search_entry,
+            banner,
             syncing: Rc::new(Cell::new(false)),
             grid,
             stack,

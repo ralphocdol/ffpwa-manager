@@ -45,7 +45,7 @@ impl Settings {
                 None => PathBuf::from(text.to_string()),
             };
         }
-        xdg_dir("XDG_DATA_HOME", ".local/share").join("firefoxpwa")
+        xdg_dir("XDG_DATA_HOME", ".local/share").join("firefoxpwa/")
     }
 
     pub fn default_connector() -> PathBuf {
