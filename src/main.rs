@@ -4,6 +4,8 @@ mod profiles;
 mod ui;
 mod settings;
 mod detect;
+mod runtime;
+mod launcher;
 
 use adw::prelude::*;
 use libadwaita as adw;

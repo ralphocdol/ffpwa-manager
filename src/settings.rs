@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
+use crate::runtime::{runtime, Runtime};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,7 +49,10 @@ impl Settings {
     }
 
     pub fn default_connector() -> PathBuf {
-        PathBuf::from("/usr/libexec/firefoxpwa-connector")
+      match runtime() {
+          Runtime::Flatpak => xdg_dir("XDG_DATA_HOME", ".local/share").join("bin/firefoxpwa-connector"), // TODO: real download location
+          _ => PathBuf::from("/usr/libexec/firefoxpwa-connector"),
+      }
     }
 
     /// Mirrors firefoxpwa: FFPWA_SYSDATA wins, then the packaged default.
@@ -60,7 +64,10 @@ impl Settings {
                 None => PathBuf::from(text.to_string()),
             };
         }
-        PathBuf::from("/usr/share/firefoxpwa/")
+        match runtime() {
+            Runtime::Flatpak => xdg_dir("XDG_DATA_HOME", ".local/share").join("share/firefoxpwa"), // TODO
+            _ => PathBuf::from("/usr/share/firefoxpwa/"),
+        }
     }
 
     pub fn data_dir(&self) -> PathBuf {

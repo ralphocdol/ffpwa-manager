@@ -107,6 +107,9 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
             "update_icons": u.update_icons,
         }),
     )?;
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        crate::launcher::rewrite_launcher(&u.id)?;
+    }
     Ok(())
 }
 
@@ -147,10 +150,14 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
             "launch_on_browser": s.launch_on_browser,
         }),
     )?;
-    response["data"]
+    let id = response["data"]
         .as_str()
         .map(str::to_string)
-        .ok_or_else(|| "no web app id in response".to_string())
+        .ok_or_else(|| "no web app id in response".to_string())?;
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        crate::launcher::rewrite_launcher(&id)?;
+    }
+    Ok(id)
 }
 
 pub fn get_config() -> Result<Value, String> {
