@@ -53,7 +53,7 @@ fn run() -> Result<()> {
     fs::create_dir_all(&build)?;
     let dist = root.join("dist");
     fs::create_dir_all(&dist)?;
-    clear_dist_artifacts(&dist)?;
+    clear_dist_artifacts(&dist, &version)?;
 
     let desktop_template =
         fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
@@ -345,16 +345,15 @@ fn remove_dir_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-fn clear_dist_artifacts(dist: &Path) -> Result<()> {
-    for entry in fs::read_dir(dist)? {
-        let path = entry?.path();
-        if !path.is_file() {
-            continue;
-        }
-        match path.extension().and_then(|ext| ext.to_str()) {
-            Some("AppImage" | "flatpak" | "sha256" | "zsync") => fs::remove_file(path)?,
-            _ => {}
-        }
+fn clear_dist_artifacts(dist: &Path, version: &str) -> Result<()> {
+    let package_name = format!("FFPWA_Manager-{version}-bare.flatpak");
+    let bundle = dist.join(&package_name);
+    if bundle.exists() {
+        fs::remove_file(&bundle)?;
+    }
+    let checksum = dist.join(format!("{package_name}.sha256"));
+    if checksum.exists() {
+        fs::remove_file(&checksum)?;
     }
     Ok(())
 }

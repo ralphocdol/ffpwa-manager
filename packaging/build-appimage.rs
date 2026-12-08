@@ -116,7 +116,7 @@ fn run() -> Result<()> {
         fs::create_dir_all(&build)?;
         let dist = root.join("dist");
         fs::create_dir_all(&dist)?;
-        clear_dist_artifacts(&dist)?;
+        clear_dist_artifacts(&dist, &version)?;
 
         let desktop_template =
             fs::read_to_string(root.join("packaging").join(format!("{ID}.desktop")))?;
@@ -516,15 +516,24 @@ fn remove_dir_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-fn clear_dist_artifacts(dist: &Path) -> Result<()> {
+fn clear_dist_artifacts(dist: &Path, version: &str) -> Result<()> {
     for entry in fs::read_dir(dist)? {
         let path = entry?.path();
         if !path.is_file() {
             continue;
         }
-        match path.extension().and_then(|ext| ext.to_str()) {
-            Some("AppImage" | "sha256" | "zsync") => fs::remove_file(path)?,
-            _ => {}
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let prefix = format!("FFPWA_Manager-{version}-");
+        if !file_name.starts_with(&prefix) {
+            continue;
+        }
+        if file_name.ends_with(".AppImage")
+            || file_name.ends_with(".AppImage.sha256")
+            || file_name.ends_with(".AppImage.zsync")
+        {
+            fs::remove_file(path)?;
         }
     }
     Ok(())
