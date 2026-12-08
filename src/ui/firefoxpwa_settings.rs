@@ -18,6 +18,13 @@ static RUNTIME_OPTIONS: [(&str, &str, &str); 5] = [
     ("use_linked_runtime", "Use linked runtime (experimental)", "Use the system runtime to save disk space"),
 ];
 
+#[derive(Clone, Copy)]
+pub enum Page {
+    Runtime,
+    Directories,
+    Versions,
+}
+
 fn mark(row: &adw::EntryRow, path: &Path) {
     if path.exists() {
         row.remove_css_class("error");
@@ -115,7 +122,7 @@ fn path_row(
     row
 }
 
-pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) {
+pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn() + 'static) {
     let on_changed = Rc::new(on_changed);
     let current = settings::get();
 
@@ -131,6 +138,10 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
         .build();
     let option_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
     let generation = Rc::new(Cell::new(0u32));
+    // Filled in after the connector rows are built. reload() then reports
+    // whether the configured connector actually works, not just exists.
+    let connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>> =
+        Rc::new(RefCell::new(None));
 
     // Versions
     let native_row = info_row("Native program", "Loading…");
@@ -153,6 +164,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
         let options = options.clone();
         let option_rows = Rc::clone(&option_rows);
         let generation = Rc::clone(&generation);
+        let connector_ui = Rc::clone(&connector_ui);
         let dialog = dialog.clone();
         move || {
             let id = generation.get() + 1;
@@ -174,6 +186,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                 let runtime_row = runtime_row.clone();
                 let runtime_button = runtime_button.clone();
                 let generation = Rc::clone(&generation);
+                let connector_ui = Rc::clone(&connector_ui);
                 async move {
                     let result = gio::spawn_blocking(connector::system_versions).await;
                     if generation.get() != id {
@@ -181,6 +194,10 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                     }
                     match result {
                         Ok(Ok((native, runtime))) => {
+                            if let Some((row, help)) = connector_ui.borrow().as_ref() {
+                                row.remove_css_class("error");
+                                help.set_visible(false);
+                            }
                             native_row
                                 .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
                             let installed = runtime.is_some();
@@ -195,6 +212,10 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                             runtime_button.set_sensitive(true);
                         }
                         other => {
+                            if let Some((row, help)) = connector_ui.borrow().as_ref() {
+                                row.add_css_class("error");
+                                help.set_visible(true);
+                            }
                             let message = match other {
                                 Ok(Err(e)) => e,
                                 _ => "The task failed unexpectedly".to_string(),
@@ -297,6 +318,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
         let runtime_row = runtime_row.clone();
         let runtime_button = runtime_button.clone();
         let reload = Rc::clone(&reload);
+        let on_changed = Rc::clone(&on_changed);
         move |_| {
             let alert = adw::AlertDialog::builder()
                 .heading("Install the runtime?")
@@ -312,6 +334,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
             let runtime_row = runtime_row.clone();
             let runtime_button = runtime_button.clone();
             let reload = Rc::clone(&reload);
+            let on_changed = Rc::clone(&on_changed);
             let parent = dialog.clone();
             alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
                 if response != "install" {
@@ -329,11 +352,13 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
                 let dialog = dialog.clone();
                 let runtime_button = runtime_button.clone();
                 let reload = Rc::clone(&reload);
+                let on_changed = Rc::clone(&on_changed);
                 glib::spawn_future_local(async move {
                     let result = gio::spawn_blocking(connector::install_runtime).await;
                     match result {
                         Ok(Ok(())) => {
                             dialog.add_toast(adw::Toast::new("Firefox runtime installed"));
+                            on_changed();
                         }
                         Ok(Err(e)) => {
                             runtime_button.set_label(&previous_label);
@@ -387,6 +412,24 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
         },
     );
 
+    // Only shown when the configured connector cannot be started.
+    let connector_help = adw::ActionRow::builder()
+        .title("Connector not working")
+        .subtitle("The configured connector could not be started. Check the path or open the installation instructions for your distribution.")
+        .visible(false)
+        .build();
+    let connector_help_button = gtk::Button::builder()
+        .label("Instructions")
+        .valign(gtk::Align::Center)
+        .build();
+    connector_help_button.connect_clicked(|_| {
+        let _ = gio::AppInfo::launch_default_for_uri(
+            "https://github.com/filips123/PWAsForFirefox/blob/main/native/README.md#installation",
+            None::<&gio::AppLaunchContext>,
+        );
+    });
+    connector_help.add_suffix(&connector_help_button);
+
     let connector_row = path_row(
         "Connector",
         &current.connector_path(),
@@ -405,6 +448,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
         },
     );
 
+    *connector_ui.borrow_mut() = Some((connector_row.clone(), connector_help.clone()));
+
     let locations = adw::PreferencesGroup::builder()
         .title("Installation Directories")
         .description("The directories where firefoxpwa installs and keeps its data.")
@@ -412,6 +457,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
     locations.add(&data_row);
     locations.add(&sys_row);
     locations.add(&connector_row);
+    locations.add(&connector_help);
 
     let locations_page = adw::PreferencesPage::builder()
         .title("Directories")
@@ -442,6 +488,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_changed: impl Fn() + 'static) 
     dialog.add(&runtime_page);
     dialog.add(&locations_page);
     dialog.add(&versions_page);
+    dialog.set_visible_page(match page {
+        Page::Runtime => &runtime_page,
+        Page::Directories => &locations_page,
+        Page::Versions => &versions_page,
+    });
 
     reload();
     dialog.present(Some(parent));

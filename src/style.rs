@@ -14,6 +14,10 @@ pub fn load_css() {
             font-size: 0.8em;
             font-weight: 700;
           }
+
+          banner.warning {
+            --banner-color: var(--warning-bg-color);
+          }
         "
     );
 
