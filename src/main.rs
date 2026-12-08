@@ -6,6 +6,8 @@ mod settings;
 mod detect;
 mod runtime;
 mod launcher;
+#[cfg(feature = "flatpak")]
+mod native;
 
 use adw::prelude::*;
 use libadwaita as adw;

@@ -88,7 +88,7 @@ These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
 ## Building
 
 ### From source
-Requires Rust 1.85+ (edition 2024), GTK 4.10+, libadwaita 1.5+, and their development headers.
+Requires Rust 1.88+ (edition 2024), GTK 4.10+, libadwaita 1.5+, and their development headers.
 
 ```bash
 # Fedora

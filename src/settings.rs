@@ -16,8 +16,18 @@ pub struct Settings {
     pub text_scale: Option<u32>,
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+}
+
+pub fn flatpak_app_dir() -> PathBuf {
+    let id = std::env::var("FLATPAK_ID")
+        .unwrap_or_else(|_| "io.github.ralphocdol.ffpwamanager".to_string());
+    home().join(".var/app").join(id)
+}
+
+pub fn native_root() -> PathBuf {
+    flatpak_app_dir().join("bin")
 }
 
 fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
@@ -49,10 +59,10 @@ impl Settings {
     }
 
     pub fn default_connector() -> PathBuf {
-      match runtime() {
-          Runtime::Flatpak => xdg_dir("XDG_DATA_HOME", ".local/share").join("bin/firefoxpwa-connector"), // TODO: real download location
-          _ => PathBuf::from("/usr/libexec/firefoxpwa-connector"),
-      }
+        match runtime() {
+            Runtime::Flatpak => native_root().join("bin/firefoxpwa-connector"),
+            _ => PathBuf::from("/usr/libexec/firefoxpwa-connector"),
+        }
     }
 
     /// Mirrors firefoxpwa: FFPWA_SYSDATA wins, then the packaged default.
@@ -65,7 +75,7 @@ impl Settings {
             };
         }
         match runtime() {
-            Runtime::Flatpak => xdg_dir("XDG_DATA_HOME", ".local/share").join("share/firefoxpwa"), // TODO
+            Runtime::Flatpak => native_root().join("share/firefoxpwa"),
             _ => PathBuf::from("/usr/share/firefoxpwa/"),
         }
     }

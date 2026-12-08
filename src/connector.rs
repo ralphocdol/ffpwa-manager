@@ -12,11 +12,16 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
 
     let settings = crate::settings::get();
     let mut command = Command::new(settings.connector_path());
-    if let Some(dir) = settings.data_dir_override() {
-        command.env("FFPWA_USERDATA", dir);
-    }
-    if let Some(dir) = settings.sys_dir_override() {
-        command.env("FFPWA_SYSDATA", dir);
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        command.env("FFPWA_USERDATA", settings.data_dir());
+        command.env("FFPWA_SYSDATA", settings.sys_dir());
+    } else {
+        if let Some(dir) = settings.data_dir_override() {
+            command.env("FFPWA_USERDATA", dir);
+        }
+        if let Some(dir) = settings.sys_dir_override() {
+            command.env("FFPWA_SYSDATA", dir);
+        }
     }
     clean_appimage_env(&mut command);
     let mut child = command
