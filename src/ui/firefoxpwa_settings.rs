@@ -458,7 +458,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         move |_| {
             let alert = adw::AlertDialog::builder()
                 .heading("Install the runtime?")
-                .body("Web apps need a separate Mozilla Firefox runtime where they will run. Pressing the button below will automatically download the unmodified Mozilla Firefox from the Mozilla servers and locally modify it with the required modifications.\n\nThis can take several minutes.")
+                .body_use_markup(true)
+                .body("Web apps need a separate Mozilla Firefox runtime where they will run. Pressing the button below will automatically download the unmodified Mozilla Firefox from the Mozilla servers and locally modify it with the required modifications.\n\nBy continuing, you agree to the Firefox <a href=\"https://www.mozilla.org/about/legal/terms/firefox/\">Terms of Use</a> and <a href=\"https://www.mozilla.org/privacy/firefox/\">Privacy Notice</a>. This can take several minutes.")
                 .build();
             alert.add_response("cancel", "Cancel");
             alert.add_response("install", "Install the runtime");
