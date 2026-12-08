@@ -130,8 +130,9 @@ fn native_install_row(
     on_changed: Rc<dyn Fn()>,
 ) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .title("Download an RPM")
-        .subtitle("Download the RPM from the official releases page, then pick it here to extract it.")
+        .title("Download the RPM package")
+        .subtitle("Download the RPM package from the official releases page, then pick it here to extract it. <a href=\"https://github.com/filips123/PWAsForFirefox\">PWAsForFirefox</a> is licensed under <a href=\"https://github.com/filips123/PWAsForFirefox/blob/main/LICENSE\">MPL-2.0</a>.")
+        .use_markup(true)
         .build();
 
     let download = gtk::Button::builder()
