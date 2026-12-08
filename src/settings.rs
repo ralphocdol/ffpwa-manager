@@ -27,7 +27,7 @@ pub fn flatpak_app_dir() -> PathBuf {
 }
 
 pub fn native_root() -> PathBuf {
-    flatpak_app_dir().join("bin")
+    flatpak_app_dir().join("firefoxpwa")
 }
 
 fn xdg_dir(var: &str, fallback: &str) -> PathBuf {

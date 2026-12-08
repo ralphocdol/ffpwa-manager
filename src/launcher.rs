@@ -91,7 +91,8 @@ fn system_integration_path() -> Option<PathBuf> {
         crate::settings::get().sys_dir().join(relative),
         home.join(".var/app")
             .join(&flatpak_id)
-            .join("bin/share/firefoxpwa")
+            .join("firefoxpwa")
+            .join("share/firefoxpwa")
             .join(relative),
         home.join(".var/app")
             .join(&flatpak_id)

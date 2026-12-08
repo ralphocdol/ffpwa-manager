@@ -5,7 +5,7 @@ use std::process::Command;
 fn main() {
     let home = env::var("HOME").expect("HOME not set");
     let id = env::var("FLATPAK_ID").expect("FLATPAK_ID not set");
-    let data = format!("{home}/.var/app/{id}/bin");
+    let data = format!("{home}/.var/app/{id}/firefoxpwa");
 
     let err = Command::new(format!("{data}/bin/firefoxpwa"))
         .env("FFPWA_SYSDATA", format!("{data}/share/firefoxpwa"))

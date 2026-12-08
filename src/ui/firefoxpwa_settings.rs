@@ -172,7 +172,6 @@ fn native_install_row(
 
     install.connect_clicked({
         let dialog = dialog.clone();
-        let row = row.clone();
         let install = install.clone();
         let reload = Rc::clone(&reload);
         let on_changed = Rc::clone(&on_changed);
@@ -192,7 +191,6 @@ fn native_install_row(
             picker.set_default_filter(Some(&filter));
 
             let dialog_for_result = dialog.clone();
-            let row_for_result = row.clone();
             let install_for_result = install.clone();
             let reload = Rc::clone(&reload);
             let on_changed = Rc::clone(&on_changed);
@@ -205,10 +203,6 @@ fn native_install_row(
                     return;
                 };
 
-                let previous_subtitle = row_for_result
-                    .subtitle()
-                    .map(|subtitle| subtitle.to_string())
-                    .unwrap_or_default();
                 let previous_label = install_for_result
                     .label()
                     .map(|label| label.to_string())
@@ -216,10 +210,8 @@ fn native_install_row(
 
                 install_for_result.set_sensitive(false);
                 install_for_result.set_label("Installing…");
-                row_for_result.set_subtitle("Extracting the native program from the RPM…");
 
                 let dialog = dialog_for_result.clone();
-                let row = row_for_result.clone();
                 let install = install_for_result.clone();
                 let reload = Rc::clone(&reload);
                 let on_changed = Rc::clone(&on_changed);
@@ -231,21 +223,17 @@ fn native_install_row(
                     install.set_label(&previous_label);
                     match result {
                         Ok(Ok(installed)) => {
-                            row.set_subtitle(&format!(
+                            dialog.add_toast(adw::Toast::new(&format!(
                                 "FirefoxPWA Native {} installed.",
                                 installed.version
-                            ));
-                            dialog.add_toast(adw::Toast::new("FirefoxPWA Native installed"));
+                            )));
                             on_changed();
                         }
                         Ok(Err(error)) => {
-                            row.set_subtitle(&previous_subtitle);
                             dialog.add_toast(adw::Toast::new(&error));
                         }
                         Err(_) => {
-                            row.set_subtitle(&previous_subtitle);
-                            dialog
-                                .add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
+                            dialog.add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
                         }
                     }
                     reload();
