@@ -42,6 +42,35 @@ fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
         .build()
 }
 
+fn credit_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("Powered by PWAsForFirefox")
+        .description(
+            "Settings and the runtime are managed by the firefoxpwa connector from \
+             PWAsForFirefox, an independent project.",
+        )
+        .build();
+
+    let row = adw::ActionRow::builder()
+        .title("PWAsForFirefox")
+        .subtitle("filips123/PWAsForFirefox · MPL-2.0")
+        .build();
+    let open = gtk::Button::builder()
+        .label("Open")
+        .valign(gtk::Align::Center)
+        .build();
+    open.connect_clicked(|_| {
+        let _ = gio::AppInfo::launch_default_for_uri(
+            "https://github.com/filips123/PWAsForFirefox",
+            None::<&gio::AppLaunchContext>,
+        );
+    });
+    row.add_suffix(&open);
+
+    group.add(&row);
+    group
+}
+
 fn path_row(
     title: &str,
     current: &Path,
@@ -618,6 +647,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         ]))
         .build();
     versions_page.add(&versions);
+    versions_page.add(&credit_group());
 
     dialog.add(&runtime_page);
     dialog.add(&locations_page);
