@@ -74,8 +74,7 @@ pub(super) fn wire_edit(
             let banner = banner.clone();
             let id = id.clone();
             glib::spawn_future_local(async move {
-                let result =
-                    gio::spawn_blocking(move || connector::launch_site(&id)).await;
+                let result = gio::spawn_blocking(move || connector::launch_site(&id)).await;
 
                 let mut delay = 2;
                 match result {
