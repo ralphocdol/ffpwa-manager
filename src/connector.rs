@@ -223,6 +223,67 @@ pub fn remove_profile(id: &str) -> Result<(), String> {
 }
 
 pub fn launch_site(id: &str) -> Result<(), String> {
-    call("LaunchSite", json!({ "id": id }))?;
-    Ok(())
+    // Launch through the desktop entry so the desktop environment can match the
+    // app (icon/app_id) and the web app is not tied to this process's lifetime.
+    let desktop_id = format!("FFPWA-{id}.desktop");
+    let mut tried = false;
+    let mut last_err = None;
+
+    for (program, args) in [
+        ("gio", vec!["launch".to_string(), desktop_id.clone()]),
+        ("gtk-launch", vec![format!("FFPWA-{id}")]),
+    ] {
+        let mut command = Command::new(program);
+        command.args(&args);
+        clean_appimage_env(&mut command);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            unsafe extern "C" {
+                fn setsid() -> i32;
+            }
+            unsafe {
+                command.pre_exec(|| {
+                    // Detach so closing the manager doesn't take the app with it.
+                    setsid();
+                    Ok(())
+                });
+            }
+        }
+
+        match command.output() {
+            Ok(out) if out.status.success() => return Ok(()),
+            Ok(out) => {
+                tried = true;
+                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                last_err = Some(if stderr.is_empty() {
+                    format!("{program} failed to launch {desktop_id}")
+                } else {
+                    stderr
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                last_err = Some(format!("cannot start {program}: {e}"));
+            }
+            Err(e) => {
+                tried = true;
+                last_err = Some(format!("cannot start {program}: {e}"));
+                break;
+            }
+        }
+    }
+
+    // Fallback to the connector protocol.
+    if tried || last_err.is_some() {
+        if call("LaunchSite", json!({ "id": id })).is_ok() {
+            return Ok(());
+        }
+    }
+
+    Err(last_err.unwrap_or_else(|| "failed to launch web app".to_string()))
 }
