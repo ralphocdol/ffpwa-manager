@@ -27,5 +27,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
         &["TheAssassin (linuxdeploy)", "Simon Peter (appimagetool)"],
     );
 
+    dialog.add_legal_section("PWAsForFirefox", None, gtk::License::Mpl20, None);
+
     dialog.present(Some(parent));
 }
