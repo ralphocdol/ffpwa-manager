@@ -1,11 +1,12 @@
-//! Rewrites firefoxpwa's launchers so the host can run them from the Flatpak sandbox.
-//! Flatpak only. Call after InstallSite / UpdateSite.
+//! Rewrites firefoxpwa's launchers so managed/native and Flatpak installs can be launched.
+//! - Flatpak: namespaces WMClass/desktop file and rewrites Exec to the flatpak command.
+//! - Native Managed: rewrites Exec to an app-owned wrapper script that applies configured dirs.
 
 use std::{env, fs, path::{Path, PathBuf}};
 
 const APP_ID: &str = "io.github.ralphocdol.ffpwamanager";
 const WMCLASS_PREFIX: &str = "io.github.ralphocdol.ffpwamanager.";
-const LAUNCH: &str = "flatpak run --command=firefoxpwa io.github.ralphocdol.ffpwamanager";
+const FLATPAK_LAUNCH: &str = "flatpak run --command=firefoxpwa io.github.ralphocdol.ffpwamanager";
 
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     env::var_os(var)
@@ -14,7 +15,73 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(fallback))
 }
 
+fn sh_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\"'\"'"))
+}
+
+/// Writes/updates the managed launcher wrapper and env file used by desktop Exec= entries.
+pub fn sync_managed_launcher_env() -> Result<(), String> {
+    let settings = crate::settings::get();
+    let root = crate::settings::managed_root();
+    let bin_dir = root.join("bin");
+    fs::create_dir_all(&bin_dir).map_err(|e| format!("{}: {e}", bin_dir.display()))?;
+
+    let env_file = settings.managed_launcher_env_file();
+    let env_contents = format!(
+        "FFPWA_SYSDATA={}\nFFPWA_USERDATA={}\n",
+        sh_single_quote(&settings.sys_dir().to_string_lossy()),
+        sh_single_quote(&settings.data_dir().to_string_lossy()),
+    );
+    fs::write(&env_file, env_contents).map_err(|e| format!("{}: {e}", env_file.display()))?;
+
+    let wrapper = settings.managed_launcher();
+    let script = format!(
+        "#!/bin/sh\n# Managed by ffpwa-manager. Do not hand-edit.\nBASE={}\nENV_FILE={}\n[ -f \"$ENV_FILE\" ] && . \"$ENV_FILE\"\nexport FFPWA_SYSDATA FFPWA_USERDATA\nexec \"$BASE/bin/firefoxpwa\" \"$@\"\n",
+        sh_single_quote(&root.to_string_lossy()),
+        sh_single_quote(&env_file.to_string_lossy()),
+    );
+    fs::write(&wrapper, script).map_err(|e| format!("{}: {e}", wrapper.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&wrapper)
+            .map_err(|e| format!("{}: {e}", wrapper.display()))?
+            .permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&wrapper, perms).map_err(|e| format!("{}: {e}", wrapper.display()))?;
+    }
+    Ok(())
+}
+
 pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
+    let settings = crate::settings::get();
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        return rewrite_launcher_flatpak(ulid);
+    }
+    if settings.uses_managed() {
+        sync_managed_launcher_env()?;
+        return rewrite_launcher_managed(ulid, &settings.managed_launcher());
+    }
+    Ok(())
+}
+
+fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &Path) -> Result<(), String> {
+    let file = format!("FFPWA-{ulid}.desktop");
+    let applications = xdg("XDG_DATA_HOME", ".local/share").join("applications");
+    let launcher = applications.join(&file);
+    if !launcher.exists() {
+        return Err(format!("{}: not found", launcher.display()));
+    }
+    patch_managed(&launcher, launcher_cmd)?;
+
+    let autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&file);
+    if autostart.exists() {
+        patch_managed(&autostart, launcher_cmd)?;
+    }
+    Ok(())
+}
+
+fn rewrite_launcher_flatpak(ulid: &str) -> Result<(), String> {
     let file = format!("FFPWA-{ulid}.desktop");
     let namespaced = format!("{WMCLASS_PREFIX}{file}");
 
@@ -24,13 +91,13 @@ pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
 
     // The launcher firefoxpwa wrote; it must exist under one of the names.
     if launcher.exists() {
-        patch(&launcher)?;
+        patch_flatpak(&launcher)?;
         // Keep the desktop file ID in sync with the namespaced StartupWMClass so
         // GNOME Shell accepts the sandboxed app ID prefix.
         fs::rename(&launcher, &namespaced_launcher)
             .map_err(|e| format!("{}: {e}", launcher.display()))?;
     } else if namespaced_launcher.exists() {
-        patch(&namespaced_launcher)?;
+        patch_flatpak(&namespaced_launcher)?;
     } else {
         return Err(format!("{}: not found", launcher.display()));
     }
@@ -38,11 +105,11 @@ pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
     // Copy made when "launch on login" is enabled; optional.
     let autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&file);
     if autostart.exists() {
-        patch(&autostart)?;
+        patch_flatpak(&autostart)?;
     }
     let namespaced_autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&namespaced);
     if namespaced_autostart.exists() {
-        patch(&namespaced_autostart)?;
+        patch_flatpak(&namespaced_autostart)?;
     }
     Ok(())
 }
@@ -103,16 +170,30 @@ fn system_integration_path() -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
-fn patch(path: &Path) -> Result<(), String> {
+fn patch_flatpak(path: &Path) -> Result<(), String> {
     let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let new = old.lines().map(fix_line).collect::<Vec<_>>().join("\n") + "\n";
+    let new = old.lines().map(fix_flatpak_line).collect::<Vec<_>>().join("\n") + "\n";
     if new != old {
         fs::write(path, new).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
 }
 
-fn fix_line(line: &str) -> String {
+fn patch_managed(path: &Path, launcher_cmd: &Path) -> Result<(), String> {
+    let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let new = old
+        .lines()
+        .map(|line| fix_managed_line(line, launcher_cmd))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    if new != old {
+        fs::write(path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn fix_flatpak_line(line: &str) -> String {
     if let Some(rest) = line.strip_prefix("StartupWMClass=")
         && rest.starts_with("FFPWA-")
     {
@@ -120,7 +201,17 @@ fn fix_line(line: &str) -> String {
     }
     if let Some(rest) = line.strip_prefix("Exec=") {
         if let Some((_, args)) = rest.split_once(" site launch ") {
-            return format!("Exec={LAUNCH} site launch {args}");
+            return format!("Exec={FLATPAK_LAUNCH} site launch {args}");
+        }
+    }
+    line.to_string()
+}
+
+fn fix_managed_line(line: &str, launcher_cmd: &Path) -> String {
+    if let Some(rest) = line.strip_prefix("Exec=") {
+        if let Some((_, args)) = rest.split_once(" site launch ") {
+            let cmd = launcher_cmd.to_string_lossy();
+            return format!("Exec={cmd} site launch {args}");
         }
     }
     line.to_string()

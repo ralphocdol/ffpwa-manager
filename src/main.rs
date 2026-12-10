@@ -6,7 +6,6 @@ mod settings;
 mod detect;
 mod runtime;
 mod launcher;
-#[cfg(feature = "flatpak")]
 mod native;
 
 use adw::prelude::*;
@@ -204,9 +203,9 @@ fn main() -> glib::ExitCode {
             move |_| {
                 let page = match setup_state.get() {
                     SetupState::ConnectorMissing | SetupState::DirEnvMismatch => {
-                        ui::firefoxpwa_settings::Page::Directories
+                        ui::firefoxpwa_settings::Page::Sources
                     }
-                    SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Versions,
+                    SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Maintenance,
                     SetupState::Ready => return,
                 };
                 let reload = Rc::clone(&reload);
@@ -444,7 +443,7 @@ fn main() -> glib::ExitCode {
                 let refresh_setup = Rc::clone(&refresh_setup);
                 ui::firefoxpwa_settings::present(
                     &window,
-                    ui::firefoxpwa_settings::Page::Runtime,
+                    ui::firefoxpwa_settings::Page::Sources,
                     move || {
                         reload(0);
                         refresh_setup();

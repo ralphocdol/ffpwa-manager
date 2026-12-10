@@ -3,9 +3,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 use crate::runtime::{runtime, Runtime};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum BinarySource {
+    #[default]
+    System,
+    Managed,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Which firefoxpwa binaries to use. System uses the host installation; Managed uses
+    /// binaries extracted by this app into an app-owned directory.
+    pub binary_source: BinarySource,
     /// firefoxpwa's user data directory. None = firefoxpwa's own default.
     pub data_dir: Option<PathBuf>,
     /// firefoxpwa's system data directory. None = firefoxpwa's own default.
@@ -26,9 +36,23 @@ pub fn flatpak_app_dir() -> PathBuf {
     home().join(".var/app").join(id)
 }
 
-pub fn native_root() -> PathBuf {
-    flatpak_app_dir().join("firefoxpwa")
+fn xdg_data_home() -> PathBuf {
+    xdg_dir("XDG_DATA_HOME", ".local/share")
 }
+
+/// App-owned location for managed firefoxpwa binaries/data (native builds).
+pub fn native_managed_root() -> PathBuf {
+    xdg_data_home().join("ffpwa-manager").join("firefoxpwa")
+}
+
+/// Root containing managed firefoxpwa binaries/data for the current runtime.
+pub fn managed_root() -> PathBuf {
+    match runtime() {
+        Runtime::Flatpak => flatpak_app_dir().join("firefoxpwa"),
+        _ => native_managed_root(),
+    }
+}
+
 
 fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
@@ -47,7 +71,12 @@ fn settings_file() -> PathBuf {
 
 impl Settings {
     /// Mirrors firefoxpwa: FFPWA_USERDATA wins, then XDG_DATA_HOME, then ~/.local/share.
+    /// In native Managed mode, defaults to an app-owned userdata directory to avoid conflicts
+    /// with a system firefoxpwa installation.
     pub fn default_data_dir() -> PathBuf {
+        if crate::runtime::runtime() != Runtime::Flatpak && get().binary_source == BinarySource::Managed {
+            return native_managed_root().join("userdata");
+        }
         if let Some(value) = std::env::var_os("FFPWA_USERDATA") {
             let text = value.to_string_lossy();
             return match text.strip_prefix('~') {
@@ -55,13 +84,32 @@ impl Settings {
                 None => PathBuf::from(text.to_string()),
             };
         }
-        xdg_dir("XDG_DATA_HOME", ".local/share").join("firefoxpwa/")
+        xdg_data_home().join("firefoxpwa/")
+    }
+
+    pub fn uses_managed(&self) -> bool {
+        runtime() == Runtime::Flatpak || self.binary_source == BinarySource::Managed
+    }
+
+    pub fn managed_launcher(&self) -> PathBuf {
+        managed_root().join("bin").join("run-firefoxpwa")
+    }
+
+    pub fn managed_launcher_env_file(&self) -> PathBuf {
+        managed_root().join("launcher-env")
     }
 
     pub fn default_connector() -> PathBuf {
+        Self::default_connector_for(get().binary_source)
+    }
+
+    pub fn default_connector_for(source: BinarySource) -> PathBuf {
         match runtime() {
-            Runtime::Flatpak => native_root().join("bin/firefoxpwa-connector"),
-            _ => PathBuf::from("/usr/libexec/firefoxpwa-connector"),
+            Runtime::Flatpak => managed_root().join("bin/firefoxpwa-connector"),
+            _ => match source {
+                BinarySource::Managed => native_managed_root().join("bin/firefoxpwa-connector"),
+                BinarySource::System => PathBuf::from("/usr/libexec/firefoxpwa-connector"),
+            },
         }
     }
 
@@ -74,9 +122,16 @@ impl Settings {
                 None => PathBuf::from(text.to_string()),
             };
         }
+        Self::default_sys_dir_for(get().binary_source)
+    }
+
+    pub fn default_sys_dir_for(source: BinarySource) -> PathBuf {
         match runtime() {
-            Runtime::Flatpak => native_root().join("share/firefoxpwa"),
-            _ => PathBuf::from("/usr/share/firefoxpwa/"),
+            Runtime::Flatpak => managed_root().join("share/firefoxpwa"),
+            _ => match source {
+                BinarySource::Managed => native_managed_root().join("share/firefoxpwa"),
+                BinarySource::System => PathBuf::from("/usr/share/firefoxpwa/"),
+            },
         }
     }
 
@@ -142,5 +197,11 @@ pub fn set(new: Settings) {
     if let Err(e) = new.save() {
         eprintln!("cannot save settings: {e}");
     }
+    let uses_managed = new.uses_managed();
     *cell().write().unwrap() = new;
+    if uses_managed {
+        if let Err(e) = crate::launcher::sync_managed_launcher_env() {
+            eprintln!("cannot sync managed launcher env: {e}");
+        }
+    }
 }

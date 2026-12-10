@@ -20,9 +20,8 @@ static RUNTIME_OPTIONS: [(&str, &str, &str); 5] = [
 
 #[derive(Clone, Copy)]
 pub enum Page {
-    Runtime,
-    Directories,
-    Versions,
+    Sources,
+    Maintenance,
 }
 
 fn mark(row: &adw::EntryRow, path: &Path) {
@@ -42,6 +41,11 @@ fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
         .build()
 }
 
+fn managed_native_available() -> bool {
+    let root = settings::managed_root();
+    root.join("bin/firefoxpwa-connector").is_file() && root.join("share/firefoxpwa").is_dir()
+}
+
 fn credit_group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title("Powered by PWAsForFirefox")
@@ -55,17 +59,28 @@ fn credit_group() -> adw::PreferencesGroup {
         .title("PWAsForFirefox")
         .subtitle("filips123/PWAsForFirefox · MPL-2.0")
         .build();
-    let open = gtk::Button::builder()
-        .label("Open")
+    let source = gtk::Button::builder()
+        .label("Source Code")
         .valign(gtk::Align::Center)
         .build();
-    open.connect_clicked(|_| {
+    source.connect_clicked(|_| {
         let _ = gio::AppInfo::launch_default_for_uri(
             "https://github.com/filips123/PWAsForFirefox",
             None::<&gio::AppLaunchContext>,
         );
     });
-    row.add_suffix(&open);
+    let website = gtk::Button::builder()
+        .label("Website")
+        .valign(gtk::Align::Center)
+        .build();
+    website.connect_clicked(|_| {
+        let _ = gio::AppInfo::launch_default_for_uri(
+            "https://pwasforfirefox.filips.si/",
+            None::<&gio::AppLaunchContext>,
+        );
+    });
+    row.add_suffix(&source);
+    row.add_suffix(&website);
 
     group.add(&row);
     group
@@ -74,7 +89,7 @@ fn credit_group() -> adw::PreferencesGroup {
 fn path_row(
     title: &str,
     current: &Path,
-    default: PathBuf,
+    default: impl Fn() -> PathBuf + 'static,
     folder: bool,
     on_change: impl Fn(Option<PathBuf>) + 'static,
 ) -> adw::EntryRow {
@@ -100,16 +115,20 @@ fn path_row(
     row.add_suffix(&reset);
     row.add_suffix(&browse);
 
+    let default: Rc<dyn Fn() -> PathBuf> = Rc::new(default);
     // Empty text or the default path means "no override"
-    let commit: Rc<dyn Fn(&adw::EntryRow, &str)> = Rc::new(move |row, text| {
+    let commit: Rc<dyn Fn(&adw::EntryRow, &str)> = Rc::new({
+        let default = Rc::clone(&default);
+        move |row, text| {
         let text = text.trim();
+        let default = default();
         let is_default = text.is_empty() || Path::new(text) == default;
         if text.is_empty() {
             row.set_text(&default.to_string_lossy());
         }
         mark(row, if is_default { &default } else { Path::new(text) });
         on_change(if is_default { None } else { Some(PathBuf::from(text)) });
-    });
+    }});
 
     row.connect_apply({
         let commit = Rc::clone(&commit);
@@ -151,21 +170,25 @@ fn path_row(
     row
 }
 
-#[cfg(feature = "flatpak")]
 fn native_install_row(
     parent: Option<gtk::Window>,
     dialog: &adw::PreferencesDialog,
     reload: Rc<dyn Fn()>,
     on_changed: Rc<dyn Fn()>,
 ) -> adw::ActionRow {
+    let installed = managed_native_available();
     let row = adw::ActionRow::builder()
-        .title("Download the RPM package")
-        .subtitle("Download the RPM package from the official releases page, then pick it here to extract it. <a href=\"https://github.com/filips123/PWAsForFirefox\">PWAsForFirefox</a> is licensed under <a href=\"https://github.com/filips123/PWAsForFirefox/blob/main/LICENSE\">MPL-2.0</a>.")
+        .title("Managed binaries (RPM)")
+        .subtitle(if installed {
+            "Managed FirefoxPWA binaries are installed. You can reinstall/update by selecting another official RPM.\n<a href=\"https://github.com/filips123/PWAsForFirefox\">PWAsForFirefox</a> is licensed under <a href=\"https://github.com/filips123/PWAsForFirefox/blob/main/LICENSE\">MPL-2.0</a>."
+        } else {
+            "Download the official RPM, then select it here to extract the native program into an app-owned directory.\n<a href=\"https://github.com/filips123/PWAsForFirefox\">PWAsForFirefox</a> is licensed under <a href=\"https://github.com/filips123/PWAsForFirefox/blob/main/LICENSE\">MPL-2.0</a>."
+        })
         .use_markup(true)
         .build();
 
     let download = gtk::Button::builder()
-        .label("Download…")
+        .label("Get RPM")
         .valign(gtk::Align::Center)
         .tooltip_text("Open the official FirefoxPWA releases page")
         .build();
@@ -192,12 +215,15 @@ fn native_install_row(
     });
 
     let install = gtk::Button::builder()
-        .label("Select RPM…")
+        .label(if installed { "Reinstall / Update" } else { "Select RPM" })
         .valign(gtk::Align::Center)
         .build();
 
-    row.add_suffix(&download);
-    row.add_suffix(&install);
+    let buttons = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    buttons.set_valign(gtk::Align::Center);
+    buttons.append(&download);
+    buttons.append(&install);
+    row.add_suffix(&buttons);
 
     install.connect_clicked({
         let dialog = dialog.clone();
@@ -235,10 +261,10 @@ fn native_install_row(
                 let previous_label = install_for_result
                     .label()
                     .map(|label| label.to_string())
-                    .unwrap_or_else(|| "Select RPM…".to_string());
+                    .unwrap_or_else(|| "Select RPM".to_string());
 
                 install_for_result.set_sensitive(false);
-                install_for_result.set_label("Installing…");
+                install_for_result.set_label("Installing");
 
                 let dialog = dialog_for_result.clone();
                 let install = install_for_result.clone();
@@ -249,9 +275,9 @@ fn native_install_row(
                         gio::spawn_blocking(move || crate::native::install_from_rpm(&path)).await;
 
                     install.set_sensitive(true);
-                    install.set_label(&previous_label);
                     match result {
                         Ok(Ok(installed)) => {
+                            install.set_label("Reinstall / Update");
                             dialog.add_toast(adw::Toast::new(&format!(
                                 "FirefoxPWA Native {} installed.",
                                 installed.version
@@ -259,9 +285,11 @@ fn native_install_row(
                             on_changed();
                         }
                         Ok(Err(error)) => {
+                            install.set_label(&previous_label);
                             dialog.add_toast(adw::Toast::new(&error));
                         }
                         Err(_) => {
+                            install.set_label(&previous_label);
                             dialog.add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
                         }
                     }
@@ -276,14 +304,13 @@ fn native_install_row(
 
 pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn() + 'static) {
     let on_changed: Rc<dyn Fn()> = Rc::new(on_changed);
-    #[cfg(feature = "flatpak")]
     let parent_window = parent.root().and_downcast::<gtk::Window>();
     let current = settings::get();
 
     let dialog = adw::PreferencesDialog::new();
     dialog.set_title("FirefoxPWA Settings");
     dialog.set_content_width(640);
-    dialog.set_content_height(460);
+    dialog.set_content_height(560);
 
     // Runtime options
     let options = adw::PreferencesGroup::builder()
@@ -300,11 +327,25 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     // Versions
     let native_row = info_row("Native program", "Loading…");
     let runtime_row = info_row("Firefox runtime", "Loading…");
+    let runtime_open = gtk::Button::builder()
+        .icon_name("folder-open-symbolic")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Open runtime directory")
+        .build();
+    runtime_open.connect_clicked(|_| {
+        let path = settings::get().data_dir().join("runtime");
+        let _ = std::fs::create_dir_all(&path);
+        let uri = gio::File::for_path(&path).uri();
+        let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+    });
+    let action_buttons = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let runtime_button = gtk::Button::builder()
-        .label("Install…")
+        .label("Install")
         .valign(gtk::Align::Center)
         .tooltip_text("Download and install the Firefox runtime")
         .build();
+    action_buttons.add_widget(&runtime_button);
+    runtime_row.add_suffix(&runtime_open);
     runtime_row.add_suffix(&runtime_button);
     let versions = adw::PreferencesGroup::builder().title("Versions").build();
     versions.add(&native_row);
@@ -373,9 +414,9 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                                 &runtime.unwrap_or_else(|| "Not installed".to_string()),
                             );
                             runtime_button.set_label(if installed {
-                                "Reinstall…"
+                                "Reinstall"
                             } else {
-                                "Install…"
+                                "Install"
                             });
                             runtime_button.set_sensitive(true);
                         }
@@ -513,9 +554,9 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                 let previous_label = runtime_button
                     .label()
                     .map(|label| label.to_string())
-                    .unwrap_or_else(|| "Install…".to_string());
+                    .unwrap_or_else(|| "Install".to_string());
                 runtime_button.set_sensitive(false);
-                runtime_button.set_label("Installing…");
+                runtime_button.set_label("Installing");
                 runtime_row.set_subtitle("Installing… This can take several minutes.");
 
                 let dialog = dialog.clone();
@@ -544,11 +585,175 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         }
     });
 
+    // Bulk maintenance actions, mirroring the PWAsForFirefox extension.
+    let actions = adw::PreferencesGroup::builder()
+        .title("Actions")
+        .description("Maintenance actions provided by the firefoxpwa connector.")
+        .build();
+
+    let update_all_row = adw::ActionRow::builder()
+        .title("Update all web apps")
+        .subtitle("Refresh manifests and icons, then re-register every web app with the system.")
+        .build();
+    let update_all_button = gtk::Button::builder()
+        .label("Update")
+        .valign(gtk::Align::Center)
+        .build();
+    update_all_row.add_suffix(&update_all_button);
+
+    let patch_all_row = adw::ActionRow::builder()
+        .title("Patch profiles and runtime")
+        .subtitle("Apply the installed firefoxpwa patches to all profiles and the runtime.")
+        .build();
+    let patch_all_button = gtk::Button::builder()
+        .label("Patch")
+        .valign(gtk::Align::Center)
+        .build();
+    patch_all_row.add_suffix(&patch_all_button);
+    action_buttons.add_widget(&update_all_button);
+    action_buttons.add_widget(&patch_all_button);
+
+    actions.add(&update_all_row);
+    actions.add(&patch_all_row);
+
+    update_all_button.connect_clicked({
+        let dialog = dialog.clone();
+        let button = update_all_button.clone();
+        let on_changed = Rc::clone(&on_changed);
+        move |_| {
+            let manifest_check = gtk::CheckButton::builder()
+                .label("Perform manifest updates")
+                .active(true)
+                .build();
+            let alert = adw::AlertDialog::builder()
+                .heading("Update all web apps?")
+                .body_use_markup(false)
+                .body("This downloads and parses manifests for all web apps and registers them with the operating system again. Any manifest changes will also be reflected on your system. Turn off manifest updates to only re-register the existing web apps.")
+                .extra_child(&manifest_check)
+                .build();
+            alert.add_response("cancel", "Cancel");
+            alert.add_response("update", "Update");
+            alert.set_response_appearance("update", adw::ResponseAppearance::Suggested);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+
+            let dialog = dialog.clone();
+            let button = button.clone();
+            let on_changed = Rc::clone(&on_changed);
+            let manifest_check = manifest_check.clone();
+            let parent = dialog.clone();
+            alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
+                if response != "update" {
+                    return;
+                }
+
+                let update_manifest = manifest_check.is_active();
+                let previous_label = button
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| "Update".to_string());
+                button.set_sensitive(false);
+                button.set_label("Updating");
+
+                let dialog = dialog.clone();
+                let button = button.clone();
+                let on_changed = Rc::clone(&on_changed);
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(move || {
+                        connector::update_all_sites(update_manifest, true)
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok(())) => {
+                            dialog.add_toast(adw::Toast::new("Web apps updated"));
+                            on_changed();
+                        }
+                        Ok(Err(e)) => dialog.add_toast(adw::Toast::new(&e)),
+                        Err(_) => dialog.add_toast(adw::Toast::new("Updating web apps failed")),
+                    }
+                    button.set_label(&previous_label);
+                    button.set_sensitive(true);
+                });
+            });
+        }
+    });
+
+    patch_all_button.connect_clicked({
+        let dialog = dialog.clone();
+        let button = patch_all_button.clone();
+        move |_| {
+            let runtime_check = gtk::CheckButton::builder()
+                .label("Patch runtime")
+                .active(true)
+                .build();
+            let profiles_check = gtk::CheckButton::builder()
+                .label("Patch profiles")
+                .active(true)
+                .build();
+            let checks = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .build();
+            checks.append(&runtime_check);
+            checks.append(&profiles_check);
+
+            let alert = adw::AlertDialog::builder()
+                .heading("Patch profiles and runtime?")
+                .body_use_markup(false)
+                .body("This patches all profiles and the runtime with the currently installed firefoxpwa version. This is useful after (re)installing a runtime, or if web apps fail to launch.")
+                .extra_child(&checks)
+                .build();
+            alert.add_response("cancel", "Cancel");
+            alert.add_response("patch", "Patch");
+            alert.set_response_appearance("patch", adw::ResponseAppearance::Suggested);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+
+            let dialog = dialog.clone();
+            let button = button.clone();
+            let runtime_check = runtime_check.clone();
+            let profiles_check = profiles_check.clone();
+            let parent = dialog.clone();
+            alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
+                if response != "patch" {
+                    return;
+                }
+
+                let patch_runtime = runtime_check.is_active();
+                let patch_profiles = profiles_check.is_active();
+                let previous_label = button
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| "Patch".to_string());
+                button.set_sensitive(false);
+                button.set_label("Patching");
+
+                let dialog = dialog.clone();
+                let button = button.clone();
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(move || {
+                        connector::patch_all_profiles(patch_runtime, patch_profiles)
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok(())) => {
+                            dialog.add_toast(adw::Toast::new("Profiles and runtime patched"));
+                        }
+                        Ok(Err(e)) => dialog.add_toast(adw::Toast::new(&e)),
+                        Err(_) => dialog.add_toast(adw::Toast::new("Patching failed")),
+                    }
+                    button.set_label(&previous_label);
+                    button.set_sensitive(true);
+                });
+            });
+        }
+    });
+
     // Locations
     let data_row = path_row(
         "Data directory (FFPWA_USERDATA)",
         &current.data_dir(),
-        Settings::default_data_dir(),
+        Settings::default_data_dir,
         true,
         {
             let on_changed = Rc::clone(&on_changed);
@@ -566,7 +771,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let sys_row = path_row(
         "System data directory (FFPWA_SYSDATA)",
         &current.sys_dir(),
-        Settings::default_sys_dir(),
+        || Settings::default_sys_dir(),
         true,
         {
             let on_changed = Rc::clone(&on_changed);
@@ -602,7 +807,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let connector_row = path_row(
         "Connector",
         &current.connector_path(),
-        Settings::default_connector(),
+        || Settings::default_connector(),
         false,
         {
             let on_changed = Rc::clone(&on_changed);
@@ -619,29 +824,123 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
 
     *connector_ui.borrow_mut() = Some((connector_row.clone(), connector_help.clone()));
 
-    let locations = adw::PreferencesGroup::builder()
-        .title("Installation Directories")
-        .description("The directories where firefoxpwa installs and keeps its data.")
+    let sources = adw::PreferencesGroup::builder()
+        .title("Installation source")
+        .description("Where this app gets the firefoxpwa binaries.")
         .build();
-    locations.add(&scope_warning);
-    locations.add(&data_row);
-    locations.add(&sys_row);
-    locations.add(&connector_row);
-    #[cfg(not(feature = "flatpak"))]
-    locations.add(&connector_help);
-    #[cfg(feature = "flatpak")]
-    locations.add(&native_install_row(
-        parent_window,
+
+    let source_row = adw::ActionRow::builder()
+        .title("Binary source")
+        .build();
+    let update_source_subtitle = {
+        let source_row = source_row.clone();
+        Rc::new(move |s: &settings::Settings| {
+            let text = if s.uses_managed() {
+                format!(
+                    "Managed: uses binaries extracted by this app into {}.",
+                    settings::managed_root().display()
+                )
+            } else {
+                "System: uses the host-installed firefoxpwa.".to_string()
+            };
+            source_row.set_subtitle(&text);
+        })
+    };
+    update_source_subtitle(&current);
+    let source_model = gtk::StringList::new(&["System", "Managed"]);
+    let source_dropdown = gtk::DropDown::builder()
+        .model(&source_model)
+        .valign(gtk::Align::Center)
+        .build();
+    source_dropdown.set_selected(match current.binary_source {
+        settings::BinarySource::System => 0,
+        settings::BinarySource::Managed => 1,
+    });
+    let open_managed = gtk::Button::builder()
+        .icon_name("folder-open-symbolic")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Open managed directory")
+        .build();
+    open_managed.connect_clicked(|_| {
+        let path = settings::managed_root();
+        let _ = std::fs::create_dir_all(&path);
+        let uri = gio::File::for_path(&path).uri();
+        let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+    });
+    source_row.add_suffix(&open_managed);
+    source_row.add_suffix(&source_dropdown);
+    source_row.set_activatable_widget(Some(&source_dropdown));
+
+    let rpm_row = native_install_row(
+        parent_window.clone(),
         &dialog,
         Rc::clone(&reload),
         Rc::clone(&on_changed),
-    ));
+    );
 
-    let locations_page = adw::PreferencesPage::builder()
-        .title("Directories")
+    let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
+    if is_flatpak {
+        source_dropdown.set_selected(1);
+    }
+    source_dropdown.set_sensitive(!is_flatpak);
+    open_managed.set_visible(current.uses_managed());
+    rpm_row.set_visible(current.uses_managed());
+
+    source_dropdown.connect_selected_notify({
+        let dialog = dialog.clone();
+        let data_row = data_row.clone();
+        let sys_row = sys_row.clone();
+        let connector_row = connector_row.clone();
+        let rpm_row = rpm_row.clone();
+        let open_managed = open_managed.clone();
+        let update_source_subtitle = Rc::clone(&update_source_subtitle);
+        let reload = Rc::clone(&reload);
+        let on_changed = Rc::clone(&on_changed);
+        move |dd| {
+            let source = if dd.selected() == 1 {
+                settings::BinarySource::Managed
+            } else {
+                settings::BinarySource::System
+            };
+            if source == settings::BinarySource::Managed && !is_flatpak && !managed_native_available() {
+                // allow selecting, but warn
+                dialog.add_toast(adw::Toast::new("Managed binaries are not installed yet. Select an RPM to install them."));
+            }
+            let mut s = settings::get();
+            s.binary_source = source;
+            settings::set(s);
+            // refresh path row displays to show defaults for the active source
+            let s = settings::get();
+            if s.data_dir.is_none() { data_row.set_text(&s.data_dir().to_string_lossy()); mark(&data_row, &s.data_dir()); }
+            if s.sys_dir.is_none() { sys_row.set_text(&s.sys_dir().to_string_lossy()); mark(&sys_row, &s.sys_dir()); }
+            if s.connector.is_none() { connector_row.set_text(&s.connector_path().to_string_lossy()); mark(&connector_row, &s.connector_path()); }
+            update_source_subtitle(&s);
+            open_managed.set_visible(s.uses_managed());
+            rpm_row.set_visible(s.uses_managed());
+            on_changed();
+            reload();
+        }
+    });
+
+    sources.add(&source_row);
+    sources.add(&rpm_row);
+
+    let locations = adw::PreferencesGroup::builder()
+        .title("Installation directories")
+        .description("Directories used by the active FirefoxPWA source.")
+        .build();
+    locations.add(&scope_warning);
+    locations.add(&connector_row);
+    locations.add(&connector_help);
+    locations.add(&data_row);
+    locations.add(&sys_row);
+
+    let sources_page = adw::PreferencesPage::builder()
+        .title("Sources")
         .icon_name(first_icon(&["folder-symbolic", "folder-open-symbolic"]))
         .build();
-    locations_page.add(&locations);
+    sources_page.add(&sources);
+    sources_page.add(&locations);
 
     let runtime_page = adw::PreferencesPage::builder()
         .title("Runtime")
@@ -654,23 +953,33 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     runtime_page.add(&options);
 
     let versions_page = adw::PreferencesPage::builder()
-        .title("Versions")
+        .title("Maintenance")
         .icon_name(first_icon(&[
             "dialog-information-symbolic",
             "help-about-symbolic",
             "info-symbolic",
         ]))
         .build();
+    versions_page.add(&actions);
     versions_page.add(&versions);
-    versions_page.add(&credit_group());
 
+    let about_page = adw::PreferencesPage::builder()
+        .title("About")
+        .icon_name(first_icon(&[
+            "help-about-symbolic",
+            "dialog-information-symbolic",
+            "info-symbolic",
+        ]))
+        .build();
+    about_page.add(&credit_group());
+
+    dialog.add(&sources_page);
     dialog.add(&runtime_page);
-    dialog.add(&locations_page);
     dialog.add(&versions_page);
+    dialog.add(&about_page);
     dialog.set_visible_page(match page {
-        Page::Runtime => &runtime_page,
-        Page::Directories => &locations_page,
-        Page::Versions => &versions_page,
+        Page::Sources => &sources_page,
+        Page::Maintenance => &versions_page,
     });
 
     reload();

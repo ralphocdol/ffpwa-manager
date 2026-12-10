@@ -1,9 +1,7 @@
 //! Installs the upstream FirefoxPWA native program from a user-selected RPM.
 //!
-//! The Flatpak build deliberately does not bundle the native binaries and it
-//! cannot run the copies installed on the host. Instead the user downloads the
-//! official RPM and points this module at it. Everything is extracted inside
-//! the sandbox's persistent app directory.
+//! The user downloads the official RPM and points this module at it. Everything is extracted
+//! inside an app-owned managed directory (never system locations).
 
 use std::fs;
 use std::path::Path;
@@ -17,13 +15,6 @@ pub struct Installed {
 
 /// Installs `firefoxpwa` and `firefoxpwa-connector` from an RPM.
 pub fn install_from_rpm(rpm_path: &Path) -> Result<Installed, String> {
-    if crate::runtime::runtime() != crate::runtime::Runtime::Flatpak {
-        return Err(
-            "Installing FirefoxPWA Native from an RPM is only available in the Flatpak build."
-                .to_string(),
-        );
-    }
-
     let package = rpm::Package::open(rpm_path)
         .map_err(|error| format!("Could not read the selected RPM: {error}"))?;
 
@@ -48,7 +39,7 @@ pub fn install_from_rpm(rpm_path: &Path) -> Result<Installed, String> {
         .unwrap_or("unknown")
         .to_string();
 
-    let root = settings::native_root();
+    let root = settings::managed_root();
     let bin_dir = root.join("bin");
     let share_dir = root.join("share");
     fs::create_dir_all(&bin_dir)
@@ -63,7 +54,9 @@ pub fn install_from_rpm(rpm_path: &Path) -> Result<Installed, String> {
 
     let result = extract_into(&package, &staging, &bin_dir, &share_dir);
     let _ = fs::remove_dir_all(&staging);
-    result.map(|()| Installed { version })
+    result?;
+    crate::launcher::sync_managed_launcher_env()?;
+    Ok(Installed { version })
 }
 
 fn extract_into(

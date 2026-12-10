@@ -44,7 +44,7 @@
 
 ## Downloads
 
-Requires [FirefoxPWA](https://github.com/filips123/PWAsForFirefox) Native to be installed, since this app manages the web apps it creates.
+Requires the FirefoxPWA native host. You can use a system-installed [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), or use **Managed** mode in the app to install it from the official RPM (extracted into an app-owned directory, not system-wide).
 
 Each release has two AppImages. Both do the same thing; they differ in what they carry with them.
 
@@ -77,13 +77,13 @@ If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ub
 
 ## Permissions
 These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
-| Directory | Reason | Permission | Needed |
-| --------- | ------ | ---------- | ------ |
-| ~/.local/share/firefoxpwa | `firefoxpwa`'s config, profiles, runtime. Depends on `FFPWA_USERDATA`  | Read & Write | yes |
-| ~/.local/share/icons | Web app icons | Read & Write | yes |
-| ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes |
-| ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional |
-| ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional |
+| Directory | Reason | Permission | System | Managed |
+| --------- | ------ | ---------- | ------ | ------- |
+| ~/.local/share/firefoxpwa | `firefoxpwa`'s config, profiles, runtime. Depends on `FFPWA_USERDATA` | Read & Write | yes | no |
+| ~/.local/share/icons | Web app icons | Read & Write | yes | yes |
+| ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes | yes |
+| ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional | optional |
+| ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional | optional |
 
 ## Building
 
@@ -130,8 +130,8 @@ See the [LICENSE](LICENSE) file for the complete license text.
 
 ### Third-party software
 
-This application relies on [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), which must be installed separately. PWAsForFirefox is an independent project licensed under the Mozilla Public License 2.0 (MPL-2.0).
+This application relies on [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox). PWAsForFirefox is an independent project licensed under the Mozilla Public License 2.0 (MPL-2.0).
 
-In the Flatpak build, the app extracts the native program from a user-supplied RPM and, after installing it, patches the bundled `userchrome/profile/chrome/pwa/utils/systemIntegration.sys.mjs` on the user's local copy only (inside the Flatpak app's data directory) so window identities are namespaced under the Flatpak app ID. The modified file is not redistributed.
+When using Managed mode (including Flatpak), the app can extract the native program from a user-supplied official RPM into an app-owned directory. In the Flatpak build, after installing it, the app patches the bundled `userchrome/profile/chrome/pwa/utils/systemIntegration.sys.mjs` on the user's local copy only (inside the Flatpak app's data directory) so window identities are namespaced under the Flatpak app ID. The modified file is not redistributed.
 
 This project is independently developed and is not affiliated with or endorsed by the PWAsForFirefox developers.

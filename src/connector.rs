@@ -12,7 +12,7 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
 
     let settings = crate::settings::get();
     let mut command = Command::new(settings.connector_path());
-    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    if settings.uses_managed() {
         command.env("FFPWA_USERDATA", settings.data_dir());
         command.env("FFPWA_SYSDATA", settings.sys_dir());
     } else {
@@ -112,16 +112,50 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
             "update_icons": u.update_icons,
         }),
     )?;
-    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    let settings = crate::settings::get();
+    if settings.uses_managed() {
         crate::launcher::rewrite_launcher(&u.id)?;
+    }
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::patch_system_integration()?;
     }
     Ok(())
 }
 
+/// Refreshes manifests/icons and re-registers every installed web app with the system.
+pub fn update_all_sites(update_manifest: bool, update_icons: bool) -> Result<(), String> {
+    call(
+        "UpdateAllSites",
+        json!({ "update_manifest": update_manifest, "update_icons": update_icons }),
+    )?;
+    let settings = crate::settings::get();
+    if settings.uses_managed()
+        || crate::runtime::runtime() == crate::runtime::Runtime::Flatpak
+    {
+        // Re-registering rewrites the launchers, so restore the app's own
+        // managed/Flatpak launch commands afterwards.
+        for app in crate::profiles::load().1 {
+            crate::launcher::rewrite_launcher(&app.ulid)?;
+        }
+    }
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+        crate::launcher::patch_system_integration()?;
+    }
+    Ok(())
+}
+
+/// Patches all profiles and, optionally, the runtime with the installed firefoxpwa.
+pub fn patch_all_profiles(patch_runtime: bool, patch_profiles: bool) -> Result<(), String> {
+    call(
+        "PatchAllProfiles",
+        json!({ "patch_runtime": patch_runtime, "patch_profiles": patch_profiles }),
+    )?;
+    Ok(())
+}
+
 pub fn uninstall_site(id: &str) -> Result<(), String> {
     call("UninstallSite", json!({ "id": id }))?;
-    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    if crate::settings::get().uses_managed() {
         crate::launcher::remove_launcher(id)?;
     }
     Ok(())
@@ -163,8 +197,11 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
         .as_str()
         .map(str::to_string)
         .ok_or_else(|| "no web app id in response".to_string())?;
-    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    let settings = crate::settings::get();
+    if settings.uses_managed() {
         crate::launcher::rewrite_launcher(&id)?;
+    }
+    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::patch_system_integration()?;
     }
     Ok(id)
