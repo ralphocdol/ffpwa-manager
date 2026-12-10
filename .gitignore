@@ -2,6 +2,7 @@
 /build
 /tools
 /packaging/build-appimage
+/packaging/build-flatpak
 /dist
 .vscode/
 .idea/

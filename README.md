@@ -88,7 +88,7 @@ These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
 ## Building
 
 ### From source
-Requires Rust 1.85+ (edition 2024), GTK 4.10+, libadwaita 1.5+, and their development headers.
+Requires Rust 1.88+ (edition 2024), GTK 4.10+, libadwaita 1.5+, and their development headers.
 
 ```bash
 # Fedora
@@ -131,5 +131,7 @@ See the [LICENSE](LICENSE) file for the complete license text.
 ### Third-party software
 
 This application relies on [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), which must be installed separately. PWAsForFirefox is an independent project licensed under the Mozilla Public License 2.0 (MPL-2.0).
+
+In the Flatpak build, the app extracts the native program from a user-supplied RPM and, after installing it, patches the bundled `userchrome/profile/chrome/pwa/utils/systemIntegration.sys.mjs` on the user's local copy only (inside the Flatpak app's data directory) so window identities are namespaced under the Flatpak app ID. The modified file is not redistributed.
 
 This project is independently developed and is not affiliated with or endorsed by the PWAsForFirefox developers.

@@ -151,8 +151,133 @@ fn path_row(
     row
 }
 
+#[cfg(feature = "flatpak")]
+fn native_install_row(
+    parent: Option<gtk::Window>,
+    dialog: &adw::PreferencesDialog,
+    reload: Rc<dyn Fn()>,
+    on_changed: Rc<dyn Fn()>,
+) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title("Download the RPM package")
+        .subtitle("Download the RPM package from the official releases page, then pick it here to extract it. <a href=\"https://github.com/filips123/PWAsForFirefox\">PWAsForFirefox</a> is licensed under <a href=\"https://github.com/filips123/PWAsForFirefox/blob/main/LICENSE\">MPL-2.0</a>.")
+        .use_markup(true)
+        .build();
+
+    let download = gtk::Button::builder()
+        .label("Download…")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Open the official FirefoxPWA releases page")
+        .build();
+    download.connect_clicked({
+        let dialog = dialog.clone();
+        let parent = parent.clone();
+        move |_| {
+            let dialog = dialog.clone();
+            let launcher = gtk::UriLauncher::new(
+                "https://github.com/filips123/PWAsForFirefox/releases/latest",
+            );
+            launcher.launch(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                move |result| {
+                    if let Err(error) = result {
+                        dialog.add_toast(adw::Toast::new(&format!(
+                            "Could not open the browser: {error}"
+                        )));
+                    }
+                },
+            );
+        }
+    });
+
+    let install = gtk::Button::builder()
+        .label("Select RPM…")
+        .valign(gtk::Align::Center)
+        .build();
+
+    row.add_suffix(&download);
+    row.add_suffix(&install);
+
+    install.connect_clicked({
+        let dialog = dialog.clone();
+        let install = install.clone();
+        let reload = Rc::clone(&reload);
+        let on_changed = Rc::clone(&on_changed);
+        let parent = parent.clone();
+        move |_| {
+            let filter = gtk::FileFilter::new();
+            filter.add_suffix("rpm");
+            filter.set_name(Some("RPM packages"));
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+
+            let picker = gtk::FileDialog::builder()
+                .title("Select the FirefoxPWA RPM")
+                .modal(true)
+                .build();
+            picker.set_filters(Some(&filters));
+            picker.set_default_filter(Some(&filter));
+
+            let dialog_for_result = dialog.clone();
+            let install_for_result = install.clone();
+            let reload = Rc::clone(&reload);
+            let on_changed = Rc::clone(&on_changed);
+            picker.open(parent.as_ref(), gio::Cancellable::NONE, move |result| {
+                let Ok(file) = result else { return };
+                let Some(path) = file.path() else {
+                    dialog_for_result.add_toast(adw::Toast::new(
+                        "The selected file is not available locally.",
+                    ));
+                    return;
+                };
+
+                let previous_label = install_for_result
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| "Select RPM…".to_string());
+
+                install_for_result.set_sensitive(false);
+                install_for_result.set_label("Installing…");
+
+                let dialog = dialog_for_result.clone();
+                let install = install_for_result.clone();
+                let reload = Rc::clone(&reload);
+                let on_changed = Rc::clone(&on_changed);
+                glib::spawn_future_local(async move {
+                    let result =
+                        gio::spawn_blocking(move || crate::native::install_from_rpm(&path)).await;
+
+                    install.set_sensitive(true);
+                    install.set_label(&previous_label);
+                    match result {
+                        Ok(Ok(installed)) => {
+                            dialog.add_toast(adw::Toast::new(&format!(
+                                "FirefoxPWA Native {} installed.",
+                                installed.version
+                            )));
+                            on_changed();
+                        }
+                        Ok(Err(error)) => {
+                            dialog.add_toast(adw::Toast::new(&error));
+                        }
+                        Err(_) => {
+                            dialog.add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
+                        }
+                    }
+                    reload();
+                });
+            });
+        }
+    });
+
+    row
+}
+
 pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn() + 'static) {
-    let on_changed = Rc::new(on_changed);
+    let on_changed: Rc<dyn Fn()> = Rc::new(on_changed);
+    #[cfg(feature = "flatpak")]
+    let parent_window = parent.root().and_downcast::<gtk::Window>();
     let current = settings::get();
 
     let dialog = adw::PreferencesDialog::new();
@@ -502,7 +627,15 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     locations.add(&data_row);
     locations.add(&sys_row);
     locations.add(&connector_row);
+    #[cfg(not(feature = "flatpak"))]
     locations.add(&connector_help);
+    #[cfg(feature = "flatpak")]
+    locations.add(&native_install_row(
+        parent_window,
+        &dialog,
+        Rc::clone(&reload),
+        Rc::clone(&on_changed),
+    ));
 
     let locations_page = adw::PreferencesPage::builder()
         .title("Directories")
