@@ -110,6 +110,10 @@ impl Settings {
         self.text_scale.unwrap_or(100).clamp(50, 200)
     }
 
+    pub fn has_dir_env_mismatch(&self) -> bool {
+        self.data_dir() != Self::default_data_dir() || self.sys_dir() != Self::default_sys_dir()
+    }
+
     fn load() -> Self {
         std::fs::read_to_string(settings_file())
             .ok()

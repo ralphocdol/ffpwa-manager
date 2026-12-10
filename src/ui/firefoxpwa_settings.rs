@@ -310,6 +310,18 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     versions.add(&native_row);
     versions.add(&runtime_row);
 
+    let scope_warning = adw::Banner::builder()
+        .title(
+            "Directory overrides differ from the environment used outside this app. \
+             This app passes these paths to connector commands it starts, but it does not \
+             change FFPWA_USERDATA/FFPWA_SYSDATA in your environment or update installed web \
+             app launchers. System-launched web apps may use different data.",
+        )
+        .use_markup(false)
+        .revealed(false)
+        .build();
+    scope_warning.add_css_class("warning");
+
     // (Re)loads versions and options from the connector
     let reload: Rc<dyn Fn()> = Rc::new({
         let native_row = native_row.clone();
@@ -319,8 +331,10 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         let option_rows = Rc::clone(&option_rows);
         let generation = Rc::clone(&generation);
         let connector_ui = Rc::clone(&connector_ui);
+        let scope_warning = scope_warning.clone();
         let dialog = dialog.clone();
         move || {
+            scope_warning.set_revealed(settings::get().has_dir_env_mismatch());
             let id = generation.get() + 1;
             generation.set(id);
 
@@ -609,6 +623,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         .title("Installation Directories")
         .description("The directories where firefoxpwa installs and keeps its data.")
         .build();
+    locations.add(&scope_warning);
     locations.add(&data_row);
     locations.add(&sys_row);
     locations.add(&connector_row);

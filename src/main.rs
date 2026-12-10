@@ -21,6 +21,7 @@ enum SetupState {
     Ready,
     ConnectorMissing,
     RuntimeMissing,
+    DirEnvMismatch,
 }
 
 fn main() -> glib::ExitCode {
@@ -157,7 +158,13 @@ fn main() -> glib::ExitCode {
                         return;
                     }
                     let state = match result {
-                        Ok(Ok((_, Some(_)))) => SetupState::Ready,
+                        Ok(Ok((_, Some(_)))) => {
+                            if settings::get().has_dir_env_mismatch() {
+                                SetupState::DirEnvMismatch
+                            } else {
+                                SetupState::Ready
+                            }
+                        }
                         Ok(Ok((_, None))) => SetupState::RuntimeMissing,
                         _ => SetupState::ConnectorMissing,
                     };
@@ -173,11 +180,15 @@ fn main() -> glib::ExitCode {
                             "firefoxpwa-connector is not installed or can't be started"
                         }
                         SetupState::RuntimeMissing => "The Firefox runtime is not installed",
+                        SetupState::DirEnvMismatch => {
+                            "Directory settings differ from the environment used outside this app"
+                        }
                         SetupState::Ready => unreachable!(),
                     });
                     content.banner.set_button_label(Some(match state {
                         SetupState::ConnectorMissing => "Settings",
                         SetupState::RuntimeMissing => "Install",
+                        SetupState::DirEnvMismatch => "Settings",
                         SetupState::Ready => unreachable!(),
                     }));
                     content.banner.set_revealed(true);
@@ -192,7 +203,9 @@ fn main() -> glib::ExitCode {
             let refresh_setup = Rc::clone(&refresh_setup);
             move |_| {
                 let page = match setup_state.get() {
-                    SetupState::ConnectorMissing => ui::firefoxpwa_settings::Page::Directories,
+                    SetupState::ConnectorMissing | SetupState::DirEnvMismatch => {
+                        ui::firefoxpwa_settings::Page::Directories
+                    }
                     SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Versions,
                     SetupState::Ready => return,
                 };
