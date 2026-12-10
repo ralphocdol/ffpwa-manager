@@ -308,7 +308,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
 
     let dialog = adw::PreferencesDialog::new();
     dialog.set_title("FirefoxPWA Settings");
-    dialog.set_content_width(640);
+    dialog.set_content_width(660);
     dialog.set_content_height(620);
 
     // Runtime options
@@ -1183,9 +1183,9 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let versions_page = adw::PreferencesPage::builder()
         .title("Maintenance")
         .icon_name(first_icon(&[
-            "dialog-information-symbolic",
-            "help-about-symbolic",
-            "info-symbolic",
+            "software-update-available-symbolic",
+            "system-software-install-symbolic",
+            "emblem-synchronizing-symbolic",
         ]))
         .build();
     versions_page.add(&actions);
