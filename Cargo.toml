@@ -17,9 +17,6 @@ serde_json = "1.0.154"
 ureq = "3.5.2"
 url = "2.5.9"
 
-[features]
-flatpak = []
-
 [profile.release]
 strip = true
 lto = true

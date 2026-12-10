@@ -74,8 +74,8 @@ fn run() -> Result<()> {
     validate_metadata(&build)?;
 
     run_command(
-        Command::new("cargo").args(["build", "--release", "--features", "flatpak"]),
-        "cargo build --release --features flatpak",
+        Command::new("cargo").args(["build", "--release"]),
+        "cargo build --release",
     )?;
 
     build_flatpak(&root, &build, &dist, &version, &runtime, &sdk)?;

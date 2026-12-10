@@ -53,7 +53,7 @@ Each release has two AppImages. Both do the same thing; they differ in what they
 | File name | `FFPWA_Manager-<version>-standard-x86_64.AppImage` | `FFPWA_Manager-<version>-bare-x86_64.AppImage` |
 | Size | ~30 MB | a few MB |
 | GTK4 and libadwaita | Bundled inside | Uses the ones installed on your system |
-| Needs on your system | Nothing extra | GTK4 4.10+ and libadwaita 1.5+ |
+| Needs on your system | Nothing extra | GTK 4.10+ and libadwaita 1.5+ |
 | Best for | Systems without libadwaita, or if you just want it to work | Desktops that already have GTK4 apps installed (GNOME, KDE, and others) |
 
 ### Which one should I download?
