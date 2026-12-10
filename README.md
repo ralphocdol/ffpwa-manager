@@ -39,8 +39,9 @@
 ![Edit Web App](docs/screenshots/edit-webapp.png)
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
-## Known Issues
-- Sandboxing with [Bubblewrap](https://github.com/containers/bubblewrap) via [AppManager](https://github.com/kem-a/AppManager) can make the font scale larger. You can scale it down in **Preferences** inside FFPWA Manager.
+## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
+- May result in the font scale larger. You can scale it down in **Preferences** inside FFPWA Manager.
+- With `Managed` binaries, link you `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager` or your applications will not launch.
 
 ## Downloads
 
