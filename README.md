@@ -40,8 +40,9 @@
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
 ## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
-- May result in the font scale larger. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, syslink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager` or your applications will not launch.
+- May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
+- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch.
+- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
 
 ## Downloads
 
