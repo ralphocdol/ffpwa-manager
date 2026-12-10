@@ -225,8 +225,18 @@ pub fn system_versions() -> Result<(Option<String>, Option<String>), String> {
 }
 
 /// Downloads the unmodified Mozilla Firefox and installs it as firefoxpwa's runtime.
-pub fn install_runtime() -> Result<(), String> {
-    call("InstallRuntime", Value::Null)?;
+pub fn install_runtime(link: bool) -> Result<(), String> {
+    if link {
+        call("InstallRuntime", json!({ "link": true }))?;
+    } else {
+        call("InstallRuntime", Value::Null)?;
+    }
+    Ok(())
+}
+
+/// Uninstalls/removes the Firefox runtime (including linked runtimes).
+pub fn uninstall_runtime() -> Result<(), String> {
+    call("UninstallRuntime", Value::Null)?;
     Ok(())
 }
 

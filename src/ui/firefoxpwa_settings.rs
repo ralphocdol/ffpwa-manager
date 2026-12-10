@@ -10,18 +10,17 @@ use crate::connector;
 use crate::settings::{self, Settings};
 use crate::ui::util::first_icon;
 
-static RUNTIME_OPTIONS: [(&str, &str, &str); 5] = [
+static RUNTIME_OPTIONS: [(&str, &str, &str); 4] = [
     ("runtime_enable_wayland", "Use Wayland", "Sets MOZ_ENABLE_WAYLAND for web apps"),
     ("runtime_use_xinput2", "Use XInput 2", "Sets MOZ_USE_XINPUT2 for web apps"),
     ("runtime_use_portals", "Use desktop portals", "Sets GTK_USE_PORTAL for web apps"),
     ("always_patch", "Always patch runtime and profile", "Patch every time a web app launches"),
-    ("use_linked_runtime", "Use linked runtime (experimental)", "Use the system runtime to save disk space"),
 ];
 
 #[derive(Clone, Copy)]
 pub enum Page {
     Sources,
-    Maintenance,
+    Runtime,
 }
 
 fn mark(row: &adw::EntryRow, path: &Path) {
@@ -310,7 +309,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let dialog = adw::PreferencesDialog::new();
     dialog.set_title("FirefoxPWA Settings");
     dialog.set_content_width(640);
-    dialog.set_content_height(560);
+    dialog.set_content_height(620);
 
     // Runtime options
     let options = adw::PreferencesGroup::builder()
@@ -324,8 +323,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>> =
         Rc::new(RefCell::new(None));
 
-    // Versions
-    let native_row = info_row("Native program", "Loading…");
+    // Versions / runtime
+    let native_row = info_row("Version", "Loading…");
     let runtime_row = info_row("Firefox runtime", "Loading…");
     let runtime_open = gtk::Button::builder()
         .icon_name("folder-open-symbolic")
@@ -344,12 +343,33 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         .valign(gtk::Align::Center)
         .tooltip_text("Download and install the Firefox runtime")
         .build();
+    let runtime_link_button = gtk::Button::builder()
+        .label("Link")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Link a system Firefox as runtime (experimental)")
+        .build();
+    let runtime_uninstall_button = gtk::Button::builder()
+        .label("Uninstall")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Remove the installed Firefox runtime")
+        .css_classes(["destructive-action"])
+        .build();
     action_buttons.add_widget(&runtime_button);
+    action_buttons.add_widget(&runtime_link_button);
+    action_buttons.add_widget(&runtime_uninstall_button);
     runtime_row.add_suffix(&runtime_open);
     runtime_row.add_suffix(&runtime_button);
-    let versions = adw::PreferencesGroup::builder().title("Versions").build();
-    versions.add(&native_row);
-    versions.add(&runtime_row);
+    runtime_row.add_suffix(&runtime_link_button);
+    runtime_row.add_suffix(&runtime_uninstall_button);
+    runtime_link_button.set_visible(false);
+    runtime_uninstall_button.set_visible(false);
+    let linked_runtime = Rc::new(Cell::new(false));
+    let runtime_group = adw::PreferencesGroup::builder()
+        .title("Firefox runtime")
+        .description("Download a runtime or link a system Firefox (experimental).")
+        .build();
+    runtime_group.add(&runtime_row);
+
 
     let scope_warning = adw::Banner::builder()
         .title(
@@ -368,12 +388,15 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         let native_row = native_row.clone();
         let runtime_row = runtime_row.clone();
         let runtime_button = runtime_button.clone();
+        let runtime_link_button = runtime_link_button.clone();
+        let runtime_uninstall_button = runtime_uninstall_button.clone();
         let options = options.clone();
         let option_rows = Rc::clone(&option_rows);
         let generation = Rc::clone(&generation);
         let connector_ui = Rc::clone(&connector_ui);
         let scope_warning = scope_warning.clone();
         let dialog = dialog.clone();
+        let linked_runtime = Rc::clone(&linked_runtime);
         move || {
             scope_warning.set_revealed(settings::get().has_dir_env_mismatch());
             let id = generation.get() + 1;
@@ -382,6 +405,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
             native_row.set_subtitle("Loading…");
             runtime_row.set_subtitle("Loading…");
             runtime_button.set_sensitive(false);
+            runtime_link_button.set_sensitive(false);
+            runtime_uninstall_button.set_sensitive(false);
             for w in option_rows.borrow_mut().drain(..) {
                 options.remove(&w);
             }
@@ -394,8 +419,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                 let native_row = native_row.clone();
                 let runtime_row = runtime_row.clone();
                 let runtime_button = runtime_button.clone();
+                let runtime_link_button = runtime_link_button.clone();
+                let runtime_uninstall_button = runtime_uninstall_button.clone();
                 let generation = Rc::clone(&generation);
                 let connector_ui = Rc::clone(&connector_ui);
+                let linked_runtime = Rc::clone(&linked_runtime);
                 async move {
                     let result = gio::spawn_blocking(connector::system_versions).await;
                     if generation.get() != id {
@@ -410,15 +438,36 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                             native_row
                                 .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
                             let installed = runtime.is_some();
-                            runtime_row.set_subtitle(
-                                &runtime.unwrap_or_else(|| "Not installed".to_string()),
-                            );
-                            runtime_button.set_label(if installed {
-                                "Reinstall"
+                            let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
+                            if linked_runtime.get() {
+                                runtime_row.set_subtitle("Using linked system runtime");
+                                runtime_button.set_visible(false);
+                                runtime_uninstall_button.set_visible(false);
+                                runtime_link_button.set_label("Unlink");
+                                runtime_link_button.set_tooltip_text(Some("Remove the linked system runtime"));
+                                runtime_link_button.set_visible(!is_flatpak);
+                                runtime_link_button.set_sensitive(!is_flatpak);
+                            } else if installed {
+                                runtime_row.set_subtitle(&runtime.unwrap_or_else(|| "Installed".to_string()));
+                                runtime_button.set_label("Reinstall");
+                                runtime_button.set_visible(true);
+                                runtime_button.set_sensitive(true);
+                                runtime_button.set_tooltip_text(Some("Download and install the Firefox runtime"));
+                                runtime_uninstall_button.set_visible(true);
+                                runtime_uninstall_button.set_sensitive(true);
+                                runtime_link_button.set_visible(false);
                             } else {
-                                "Install"
-                            });
-                            runtime_button.set_sensitive(true);
+                                runtime_row.set_subtitle("Not installed");
+                                runtime_button.set_label("Install");
+                                runtime_button.set_visible(true);
+                                runtime_button.set_sensitive(true);
+                                runtime_button.set_tooltip_text(Some("Download and install the Firefox runtime"));
+                                runtime_uninstall_button.set_visible(false);
+                                runtime_link_button.set_label("Link");
+                                runtime_link_button.set_tooltip_text(Some("Link a system Firefox as runtime (experimental)"));
+                                runtime_link_button.set_visible(!is_flatpak);
+                                runtime_link_button.set_sensitive(!is_flatpak);
+                            }
                         }
                         other => {
                             if let Some((row, help)) = connector_ui.borrow().as_ref() {
@@ -432,6 +481,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                             native_row.set_subtitle(&message);
                             runtime_row.set_subtitle("Unknown");
                             runtime_button.set_sensitive(false);
+                            runtime_link_button.set_sensitive(false);
+                            runtime_uninstall_button.set_sensitive(false);
                         }
                     }
                 }
@@ -443,6 +494,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                 let option_rows = Rc::clone(&option_rows);
                 let generation = Rc::clone(&generation);
                 let dialog = dialog.clone();
+                let linked_runtime = Rc::clone(&linked_runtime);
+                let runtime_row = runtime_row.clone();
+                let runtime_button = runtime_button.clone();
+                let runtime_link_button = runtime_link_button.clone();
+                let runtime_uninstall_button = runtime_uninstall_button.clone();
                 async move {
                     let result = gio::spawn_blocking(connector::get_config).await;
                     if generation.get() != id {
@@ -455,6 +511,22 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                     match result {
                         Ok(Ok(config)) => {
                             let config = Rc::new(RefCell::new(config));
+                            let linked = config
+                                .borrow()
+                                .get("use_linked_runtime")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            linked_runtime.set(linked);
+                            let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
+                            if linked {
+                                runtime_row.set_subtitle("Using linked system runtime");
+                                runtime_button.set_visible(false);
+                                runtime_uninstall_button.set_visible(false);
+                                runtime_link_button.set_label("Unlink");
+                                runtime_link_button.set_tooltip_text(Some("Remove the linked system runtime"));
+                                runtime_link_button.set_visible(!is_flatpak);
+                                runtime_link_button.set_sensitive(!is_flatpak);
+                            }
                             for &(key, title, subtitle) in RUNTIME_OPTIONS.iter() {
                                 let Some(value) =
                                     config.borrow().get(key).and_then(|v| v.as_bool())
@@ -465,21 +537,15 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                                     .title(title)
                                     .subtitle(subtitle)
                                     .build();
-                                if key == "use_linked_runtime" {
-                                    let warning = gtk::Image::from_icon_name("dialog-warning-symbolic");
-                                    warning.set_valign(gtk::Align::Center);
-                                    warning.set_tooltip_text(Some("Experimental. Requires additional configuration; enabling this alone has no effect. Read the source documentation."));
-
-                                    row.add_prefix(&warning);
-                                }
                                 row.set_active(value);
                                 row.connect_active_notify({
                                     let config = Rc::clone(&config);
                                     let options = options.clone();
                                     let dialog = dialog.clone();
                                     move |r| {
+                                        let active = r.is_active();
                                         config.borrow_mut()[key] =
-                                            serde_json::Value::Bool(r.is_active());
+                                            serde_json::Value::Bool(active);
                                         let snapshot = config.borrow().clone();
                                         options.set_sensitive(false);
 
@@ -564,7 +630,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                 let reload = Rc::clone(&reload);
                 let on_changed = Rc::clone(&on_changed);
                 glib::spawn_future_local(async move {
-                    let result = gio::spawn_blocking(connector::install_runtime).await;
+                    let result = gio::spawn_blocking(|| connector::install_runtime(false)).await;
                     match result {
                         Ok(Ok(())) => {
                             dialog.add_toast(adw::Toast::new("Firefox runtime installed"));
@@ -577,6 +643,166 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                         Err(_) => {
                             runtime_button.set_label(&previous_label);
                             dialog.add_toast(adw::Toast::new("Installing the runtime failed"));
+                        }
+                    }
+                    reload();
+                });
+            });
+        }
+    });
+
+    runtime_uninstall_button.connect_clicked({
+        let dialog = dialog.clone();
+        let runtime_row = runtime_row.clone();
+        let runtime_uninstall_button = runtime_uninstall_button.clone();
+        let reload = Rc::clone(&reload);
+        let on_changed = Rc::clone(&on_changed);
+        move |_| {
+            let alert = adw::AlertDialog::builder()
+                .heading("Uninstall runtime?")
+                .body_use_markup(false)
+                .body("This removes the installed Firefox runtime. Web apps will not run until a runtime is installed again.")
+                .build();
+            alert.add_response("cancel", "Cancel");
+            alert.add_response("uninstall", "Uninstall");
+            alert.set_response_appearance("uninstall", adw::ResponseAppearance::Destructive);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+
+            let dialog = dialog.clone();
+            let runtime_row = runtime_row.clone();
+            let runtime_uninstall_button = runtime_uninstall_button.clone();
+            let reload = Rc::clone(&reload);
+            let on_changed = Rc::clone(&on_changed);
+            let parent = dialog.clone();
+            alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
+                if response != "uninstall" {
+                    return;
+                }
+
+                let previous_label = runtime_uninstall_button
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| "Uninstall".to_string());
+                runtime_uninstall_button.set_sensitive(false);
+                runtime_uninstall_button.set_label("Uninstalling");
+                runtime_row.set_subtitle("Removing runtime…");
+
+                let dialog = dialog.clone();
+                let runtime_uninstall_button = runtime_uninstall_button.clone();
+                let reload = Rc::clone(&reload);
+                let on_changed = Rc::clone(&on_changed);
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(connector::uninstall_runtime).await;
+                    match result {
+                        Ok(Ok(())) => {
+                            dialog.add_toast(adw::Toast::new("Runtime uninstalled"));
+                            on_changed();
+                        }
+                        Ok(Err(e)) => {
+                            runtime_uninstall_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new(&e));
+                        }
+                        Err(_) => {
+                            runtime_uninstall_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new("Uninstalling runtime failed"));
+                        }
+                    }
+                    reload();
+                });
+            });
+        }
+    });
+
+    runtime_link_button.connect_clicked({
+        let dialog = dialog.clone();
+        let runtime_row = runtime_row.clone();
+        let runtime_link_button = runtime_link_button.clone();
+        let reload = Rc::clone(&reload);
+        let on_changed = Rc::clone(&on_changed);
+        let linked_runtime = Rc::clone(&linked_runtime);
+        move |_| {
+            let is_linked = linked_runtime.get();
+            let (heading, body, confirm, appearance) = if is_linked {
+                (
+                    "Unlink system runtime?",
+                    "This removes the linked system runtime. You can install a downloaded runtime afterwards.",
+                    "Unlink",
+                    adw::ResponseAppearance::Destructive,
+                )
+            } else {
+                (
+                    "Link system runtime?",
+                    "This links your system Firefox installation as the PWAsForFirefox runtime (experimental). It requires a compatible system Firefox in the location expected by firefoxpwa. This may not work in sandboxed environments.",
+                    "Link runtime",
+                    adw::ResponseAppearance::Suggested,
+                )
+            };
+
+            let alert = adw::AlertDialog::builder()
+                .heading(heading)
+                .body_use_markup(false)
+                .body(body)
+                .build();
+            alert.add_response("cancel", "Cancel");
+            alert.add_response("confirm", confirm);
+            alert.set_response_appearance("confirm", appearance);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+
+            let dialog = dialog.clone();
+            let runtime_row = runtime_row.clone();
+            let runtime_link_button = runtime_link_button.clone();
+            let reload = Rc::clone(&reload);
+            let on_changed = Rc::clone(&on_changed);
+            let parent = dialog.clone();
+            let linked_runtime = Rc::clone(&linked_runtime);
+            alert.choose(Some(&parent), gio::Cancellable::NONE, move |response| {
+                if response != "confirm" {
+                    return;
+                }
+
+                let previous_label = runtime_link_button
+                    .label()
+                    .map(|label| label.to_string())
+                    .unwrap_or_else(|| if is_linked { "Unlink".to_string() } else { "Link".to_string() });
+                runtime_link_button.set_sensitive(false);
+                runtime_link_button.set_label(if is_linked { "Unlinking" } else { "Linking" });
+                runtime_row.set_subtitle(if is_linked { "Removing linked runtime…" } else { "Linking system runtime…" });
+
+                let dialog = dialog.clone();
+                let runtime_link_button = runtime_link_button.clone();
+                let reload = Rc::clone(&reload);
+                let on_changed = Rc::clone(&on_changed);
+                let linked_runtime = Rc::clone(&linked_runtime);
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(move || {
+                        if is_linked {
+                            connector::uninstall_runtime()?;
+                            if let Ok(mut cfg) = connector::get_config() {
+                                if cfg.get("use_linked_runtime").and_then(|v| v.as_bool()) == Some(true) {
+                                    cfg["use_linked_runtime"] = serde_json::Value::Bool(false);
+                                    let _ = connector::set_config(cfg);
+                                }
+                            }
+                            Ok::<(), String>(())
+                        } else {
+                            connector::install_runtime(true)
+                        }
+                    }).await;
+                    match result {
+                        Ok(Ok(())) => {
+                            linked_runtime.set(!is_linked);
+                            dialog.add_toast(adw::Toast::new(if is_linked { "System runtime unlinked" } else { "System runtime linked" }));
+                            on_changed();
+                        }
+                        Ok(Err(e)) => {
+                            runtime_link_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new(&e));
+                        }
+                        Err(_) => {
+                            runtime_link_button.set_label(&previous_label);
+                            dialog.add_toast(adw::Toast::new(if is_linked { "Unlinking runtime failed" } else { "Linking runtime failed" }));
                         }
                     }
                     reload();
@@ -924,6 +1150,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
 
     sources.add(&source_row);
     sources.add(&rpm_row);
+    sources.add(&native_row);
 
     let locations = adw::PreferencesGroup::builder()
         .title("Installation directories")
@@ -950,6 +1177,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
             "emblem-system-symbolic",
         ]))
         .build();
+    runtime_page.add(&runtime_group);
     runtime_page.add(&options);
 
     let versions_page = adw::PreferencesPage::builder()
@@ -961,7 +1189,6 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         ]))
         .build();
     versions_page.add(&actions);
-    versions_page.add(&versions);
 
     let about_page = adw::PreferencesPage::builder()
         .title("About")
@@ -979,7 +1206,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     dialog.add(&about_page);
     dialog.set_visible_page(match page {
         Page::Sources => &sources_page,
-        Page::Maintenance => &versions_page,
+        Page::Runtime => &runtime_page,
     });
 
     reload();

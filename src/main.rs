@@ -205,7 +205,7 @@ fn main() -> glib::ExitCode {
                     SetupState::ConnectorMissing | SetupState::DirEnvMismatch => {
                         ui::firefoxpwa_settings::Page::Sources
                     }
-                    SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Maintenance,
+                    SetupState::RuntimeMissing => ui::firefoxpwa_settings::Page::Runtime,
                     SetupState::Ready => return,
                 };
                 let reload = Rc::clone(&reload);
