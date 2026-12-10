@@ -41,7 +41,7 @@
 
 ## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
 - May result in the font scale larger. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, syslink you `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager` or your applications will not launch.
+- With `Managed` binaries, syslink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager` or your applications will not launch.
 
 ## Downloads
 
