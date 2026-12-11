@@ -35,6 +35,12 @@
 ![Edit Web App](docs/screenshots/edit-webapp.png)
 ![FirefoxPWA Settings](docs/screenshots/firefoxpwa-settings.png)
 
+## Features
+- Install web apps from a URL
+- Edit or remove existing web apps
+- Manage profiles and FirefoxPWA settings
+- Use a system-installed FirefoxPWA runtime, or let the app manage one for you
+
 ## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
 - Web apps you open from your system app launcher run outside the AppManager sandbox.
 - May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
@@ -61,10 +67,6 @@ Each release has two AppImages. Both do the same thing; they differ in what they
 - **On a recent distro** (Ubuntu 24.04+, Debian 13+, Fedora 40+)? The **bare** one is a much smaller download and uses your system's GTK.
 - **Running something older** (Ubuntu 22.04, Debian 12, Linux Mint 21)? The bare version will not work, because the system libadwaita is too old. Use the standard one.
 
-### Using the bare version
-
-The bare version relies on GTK4 and libadwaita being installed. If they are missing, it fails to start with an error like `error while loading shared libraries: libadwaita-1.so.0`.
-
 ### Running an AppImage
 
 ```sh
@@ -72,7 +74,19 @@ chmod +x FFPWA_Manager-*.AppImage
 ./FFPWA_Manager-*.AppImage
 ```
 
-If it does not start, your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu).
+## Troubleshooting
+
+- **The AppImage does not start:** your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu).
+- **The bare AppImage fails with `libadwaita-1.so.0`:** your system GTK/libadwaita is missing or too old. Use the standard AppImage instead.
+- **A web app does not launch:** make sure the FirefoxPWA runtime is installed and the right mode is selected. If you are using AppManager with `Managed` binaries, check the symlink note above.
+
+## Uninstall / cleanup
+
+Deleting the AppImage does not remove web apps you created. If you want to clean those up too, the [Permissions](#permissions) section lists where they live. If you used Managed mode, also remove `~/.local/share/ffpwa-manager/`.
+
+## Reporting issues
+
+If something breaks, open an issue on [GitHub Issues](https://github.com/ralphocdol/ffpwa-manager/issues).
 
 ## Permissions
 These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.

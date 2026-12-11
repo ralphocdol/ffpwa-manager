@@ -879,7 +879,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                     .map(|label| label.to_string())
                     .unwrap_or_else(|| "Update".to_string());
                 button.set_sensitive(false);
-                button.set_label("Updating");
+                button.set_label("Updating…");
 
                 let dialog = dialog.clone();
                 let button = button.clone();
@@ -952,7 +952,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
                     .map(|label| label.to_string())
                     .unwrap_or_else(|| "Patch".to_string());
                 button.set_sensitive(false);
-                button.set_label("Patching");
+                button.set_label("Patching…");
 
                 let dialog = dialog.clone();
                 let button = button.clone();
@@ -1077,6 +1077,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let source_dropdown = gtk::DropDown::builder()
         .model(&source_model)
         .valign(gtk::Align::Center)
+        .width_request(114)
         .build();
     source_dropdown.set_selected(match current.binary_source {
         settings::BinarySource::System => 0,
