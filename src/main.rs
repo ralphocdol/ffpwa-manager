@@ -353,14 +353,14 @@ fn main() -> glib::ExitCode {
                     &window,
                     ui::app_dialog::Target::Add { profiles: list },
                     move |profile| {
-                      // Row 0 is "All Apps", profiles start at 1
-                      let (loaded, _) = profiles::load();
-                      let index = loaded
-                          .iter()
-                          .position(|p| p.ulid == profile)
-                          .map(|i| i as i32 + 1)
-                          .unwrap_or(0);
-                      reload(index);
+                        // Row 0 is "All Apps", profiles start at 1
+                        let (loaded, _) = profiles::load();
+                        let index = loaded
+                            .iter()
+                            .position(|p| p.ulid == profile)
+                            .map(|i| i as i32 + 1)
+                            .unwrap_or(0);
+                        reload(index);
                     },
                 );
             }

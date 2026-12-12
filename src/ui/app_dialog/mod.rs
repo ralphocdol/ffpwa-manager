@@ -113,8 +113,8 @@ impl Form {
 
         let icon_file_btn = gtk::Button::builder()
             .icon_name(first_icon(&[
-              "image-x-generic-symbolic",
-              "document-new-symbolic",
+                "image-x-generic-symbolic",
+                "document-new-symbolic",
             ]))
             .tooltip_text("Use an embedded image")
             .valign(gtk::Align::Center)
