@@ -24,6 +24,10 @@ pub struct Settings {
     pub connector: Option<PathBuf>,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
+    /// Unix timestamp of the last FirefoxPWA native update check.
+    pub native_checked_at: Option<u64>,
+    /// Latest FirefoxPWA version reported by the last native update check.
+    pub native_latest_version: Option<String>,
 }
 
 pub fn home() -> PathBuf {
@@ -207,6 +211,17 @@ pub fn set(new: Settings) {
             eprintln!("cannot sync managed launcher env: {e}");
         }
     }
+}
+
+/// Stores the native update check cache without touching launcher settings.
+pub fn set_native_update_check(checked_at: u64, latest_version: Option<String>) {
+    let mut new = get();
+    new.native_checked_at = Some(checked_at);
+    new.native_latest_version = latest_version;
+    if let Err(e) = new.save() {
+        eprintln!("cannot save settings: {e}");
+    }
+    *cell().write().unwrap() = new;
 }
 
 #[cfg(test)]
