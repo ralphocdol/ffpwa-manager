@@ -1,6 +1,7 @@
 use super::Shared;
 use super::info_row;
 use crate::connector;
+use crate::native;
 use crate::settings;
 use adw::gtk;
 use adw::prelude::*;
@@ -37,6 +38,12 @@ pub(super) fn build(shared: &Shared) -> Runtime {
 
     // Versions / runtime
     let native_row = info_row("Version", "Loading…");
+    let native_status = gtk::Label::builder()
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    native_status.add_css_class("dim-label");
+    native_row.add_suffix(&native_status);
     let runtime_row = info_row("Firefox runtime", "Loading…");
     let runtime_open = gtk::Button::builder()
         .icon_name("folder-open-symbolic")
@@ -84,6 +91,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
     // (Re)loads versions and options from the connector
     let reload: Rc<dyn Fn()> = Rc::new({
         let native_row = native_row.clone();
+        let native_status = native_status.clone();
         let runtime_row = runtime_row.clone();
         let runtime_button = runtime_button.clone();
         let runtime_link_button = runtime_link_button.clone();
@@ -101,6 +109,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
             generation.set(id);
 
             native_row.set_subtitle("Loading…");
+            native_status.set_visible(false);
             runtime_row.set_subtitle("Loading…");
             runtime_button.set_sensitive(false);
             runtime_link_button.set_sensitive(false);
@@ -115,6 +124,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
             // Versions
             glib::spawn_future_local({
                 let native_row = native_row.clone();
+                let native_status = native_status.clone();
                 let runtime_row = runtime_row.clone();
                 let runtime_button = runtime_button.clone();
                 let runtime_link_button = runtime_link_button.clone();
@@ -133,8 +143,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                 row.remove_css_class("error");
                                 help.set_visible(false);
                             }
-                            native_row
-                                .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
+                            native_row.set_subtitle(native.as_deref().unwrap_or("Unknown"));
                             let installed = runtime.is_some();
                             let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
                             if linked_runtime.get() {
@@ -165,6 +174,32 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                 runtime_link_button.set_tooltip_text(Some("Link a system Firefox as runtime (experimental)"));
                                 runtime_link_button.set_visible(!is_flatpak);
                                 runtime_link_button.set_sensitive(!is_flatpak);
+                            }
+
+                            if let Some(current) = native {
+                                native_status.set_label("Checking…");
+                                native_status.set_tooltip_text(None);
+                                native_status.set_visible(true);
+                                let result =
+                                    gio::spawn_blocking(native::latest_upstream_version).await;
+                                if generation.get() != id {
+                                    return;
+                                }
+                                match result {
+                                    Ok(Ok(latest)) => {
+                                        if native::is_newer_version(&latest, &current) {
+                                            native_status
+                                                .set_label(&format!("{latest} available"));
+                                            native_status.set_tooltip_text(Some(
+                                                "A newer FirefoxPWA release is available from the official releases page",
+                                            ));
+                                        } else {
+                                            native_status.set_label("Up to date");
+                                            native_status.set_tooltip_text(None);
+                                        }
+                                    }
+                                    _ => native_status.set_visible(false),
+                                }
                             }
                         }
                         other => {
