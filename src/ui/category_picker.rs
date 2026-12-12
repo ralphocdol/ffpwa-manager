@@ -4,6 +4,16 @@ use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+#[rustfmt::skip]
+pub const PICKER_CATEGORIES: &[&str] = &[
+    "audio-video", "music", "video", "development",
+    "education", "game", "graphics", "network",
+    "office", "utility", "system", "security",
+    "chat", "social", "email", "calendar",
+    "finance", "news", "science", "entertainment",
+    "fitness", "book",
+];
+
 pub struct TagPicker {
     pub row: adw::ActionRow,
     selected: Rc<RefCell<Vec<String>>>,
@@ -22,6 +32,7 @@ fn rebuild(
     search: &gtk::SearchEntry,
     selected: &Rc<RefCell<Vec<String>>>,
     refresh: &Rc<dyn Fn()>,
+    options: &[String],
 ) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
@@ -31,13 +42,30 @@ fn rebuild(
     let query = raw.to_lowercase();
     let names: Vec<String> = selected.borrow().clone();
 
-    for name in names
+    let mut entries: Vec<String> = Vec::new();
+    if options.is_empty() {
+        entries.extend(names.iter().cloned());
+    } else {
+        for o in options {
+            if !entries.contains(o) {
+                entries.push(o.clone());
+            }
+        }
+        for n in &names {
+            if !entries.iter().any(|o| o.eq_ignore_ascii_case(n)) {
+                entries.push(n.clone());
+            }
+        }
+    }
+
+    for name in entries
         .iter()
         .filter(|n| query.is_empty() || n.to_lowercase().contains(&query))
     {
+        let is_selected = names.iter().any(|n| n.eq_ignore_ascii_case(name));
         let check = gtk::CheckButton::builder()
             .label(name.as_str())
-            .active(true)
+            .active(is_selected)
             .hexpand(true)
             .margin_top(6)
             .margin_bottom(6)
@@ -65,7 +93,7 @@ fn rebuild(
         list.append(&check);
     }
 
-    if names.is_empty() && raw.is_empty() {
+    if options.is_empty() && names.is_empty() && raw.is_empty() {
         list.append(
             &gtk::Label::builder()
                 .label("Type a name, then press Enter")
@@ -87,11 +115,12 @@ fn rebuild(
             let search = search.clone();
             let selected = Rc::clone(selected);
             let refresh = Rc::clone(refresh);
+            let options = options.to_vec();
             move |_| {
                 selected.borrow_mut().push(raw.clone());
                 refresh();
                 search.set_text("");
-                rebuild(&list, &search, &selected, &refresh);
+                rebuild(&list, &search, &selected, &refresh, &options);
             }
         });
         list.append(&add);
@@ -99,7 +128,7 @@ fn rebuild(
 }
 
 impl TagPicker {
-    pub fn new(title: &str, initial: Vec<String>) -> Self {
+    pub fn new(title: &str, initial: Vec<String>, options: Vec<String>) -> Self {
         let selected = Rc::new(RefCell::new(initial));
 
         let row = adw::ActionRow::builder()
@@ -148,19 +177,21 @@ impl TagPicker {
         row.add_suffix(&button);
         row.set_activatable_widget(Some(&button));
 
-        rebuild(&list, &search, &selected, &refresh);
+        rebuild(&list, &search, &selected, &refresh, &options);
 
         search.connect_search_changed({
             let list = list.clone();
             let selected = Rc::clone(&selected);
             let refresh = Rc::clone(&refresh);
-            move |s| rebuild(&list, s, &selected, &refresh)
+            let options = options.clone();
+            move |s| rebuild(&list, s, &selected, &refresh, &options)
         });
         // Enter adds the typed text
         search.connect_activate({
             let list = list.clone();
             let selected = Rc::clone(&selected);
             let refresh = Rc::clone(&refresh);
+            let options = options.clone();
             move |s| {
                 let text = s.text().trim().to_string();
                 let known = selected
@@ -172,7 +203,7 @@ impl TagPicker {
                     refresh();
                 }
                 s.set_text("");
-                rebuild(&list, s, &selected, &refresh);
+                rebuild(&list, s, &selected, &refresh, &options);
             }
         });
         popover.connect_show({
@@ -180,7 +211,8 @@ impl TagPicker {
             let search = search.clone();
             let selected = Rc::clone(&selected);
             let refresh = Rc::clone(&refresh);
-            move |_| rebuild(&list, &search, &selected, &refresh)
+            let options = options.clone();
+            move |_| rebuild(&list, &search, &selected, &refresh, &options)
         });
         popover.connect_closed({
             let search = search.clone();
@@ -212,5 +244,14 @@ mod tests {
             summary(&["news".to_string(), "blog".to_string()]),
             "news, blog"
         );
+    }
+
+    #[test]
+    fn known_categories_are_unique() {
+        let mut seen = std::collections::BTreeSet::new();
+        for c in KNOWN_CATEGORIES {
+            assert!(seen.insert(*c), "duplicate category: {c}");
+        }
+        assert!(!KNOWN_CATEGORIES.is_empty());
     }
 }
