@@ -2,7 +2,10 @@
 //! - Flatpak: namespaces WMClass/desktop file and rewrites Exec to the flatpak command.
 //! - Native Managed: rewrites Exec to an app-owned wrapper script that applies configured dirs.
 
-use std::{env, fs, path::{Path, PathBuf}};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 const APP_ID: &str = "io.github.ralphocdol.ffpwamanager";
 const WMCLASS_PREFIX: &str = "io.github.ralphocdol.ffpwamanager.";
@@ -74,7 +77,9 @@ fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &Path) -> Result<(), Strin
     }
     patch_managed(&launcher, launcher_cmd)?;
 
-    let autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&file);
+    let autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&file);
     if autostart.exists() {
         patch_managed(&autostart, launcher_cmd)?;
     }
@@ -103,11 +108,15 @@ fn rewrite_launcher_flatpak(ulid: &str) -> Result<(), String> {
     }
 
     // Copy made when "launch on login" is enabled; optional.
-    let autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&file);
+    let autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&file);
     if autostart.exists() {
         patch_flatpak(&autostart)?;
     }
-    let namespaced_autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart").join(&namespaced);
+    let namespaced_autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&namespaced);
     if namespaced_autostart.exists() {
         patch_flatpak(&namespaced_autostart)?;
     }
@@ -135,7 +144,9 @@ pub fn remove_launcher(ulid: &str) -> Result<(), String> {
 /// Patch PWAsForFirefox's userchrome so each web app's window identity is namespaced
 /// under this Flatpak app ID.
 pub fn patch_system_integration() -> Result<(), String> {
-    let Some(path) = system_integration_path() else { return Ok(()) };
+    let Some(path) = system_integration_path() else {
+        return Ok(());
+    };
     let old = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let new = old
         .lines()
@@ -172,7 +183,12 @@ fn system_integration_path() -> Option<PathBuf> {
 
 fn patch_flatpak(path: &Path) -> Result<(), String> {
     let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let new = old.lines().map(fix_flatpak_line).collect::<Vec<_>>().join("\n") + "\n";
+    let new = old
+        .lines()
+        .map(fix_flatpak_line)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
     if new != old {
         fs::write(path, new).map_err(|e| format!("{}: {e}", path.display()))?;
     }
@@ -253,7 +269,10 @@ mod tests {
             "Exec=/usr/bin/firefoxpwa"
         );
         assert_eq!(fix_flatpak_line("Name=Example"), "Name=Example");
-        assert_eq!(fix_flatpak_line("StartupWMClass=Other"), "StartupWMClass=Other");
+        assert_eq!(
+            fix_flatpak_line("StartupWMClass=Other"),
+            "StartupWMClass=Other"
+        );
     }
 
     #[test]
@@ -276,7 +295,9 @@ mod tests {
             let line = format!("site.setAttribute('{attribute}', `FFPWA-${{site.ulid}}`);");
             assert_eq!(
                 fix_system_integration_line(&line),
-                format!("site.setAttribute('{attribute}', `io.github.ralphocdol.ffpwamanager.FFPWA-${{site.ulid}}`);")
+                format!(
+                    "site.setAttribute('{attribute}', `io.github.ralphocdol.ffpwamanager.FFPWA-${{site.ulid}}`);"
+                )
             );
         }
         assert_eq!(fix_system_integration_line("const x = 1;"), "const x = 1;");

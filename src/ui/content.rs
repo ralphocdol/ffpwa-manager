@@ -348,7 +348,8 @@ impl Content {
             self.description.add_css_class("dim-label");
         } else {
             self.description.set_label(description);
-            self.description.set_attributes(None::<&gtk::pango::AttrList>);
+            self.description
+                .set_attributes(None::<&gtk::pango::AttrList>);
             self.description.remove_css_class("dim-label");
         }
     }

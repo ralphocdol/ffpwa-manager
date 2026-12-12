@@ -1,7 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ use crate::connector::{self, SiteInstall};
 use crate::detect::{self, Detected};
 
 use super::icon::Preview;
-use super::{custom_or_none, entry, opt, Form};
+use super::{Form, custom_or_none, entry, opt};
 
 pub(super) struct AddForm {
     pub(super) url_row: adw::EntryRow,
@@ -114,10 +114,8 @@ pub(super) fn wire_add(
         move || {
             let named = !form.name_row.text().trim().is_empty();
             let address = url_row.text();
-            let address_ok =
-                address.trim().is_empty() || detect::is_valid_address(&address);
-            let located = !manifest_row.text().trim().is_empty()
-                || !address.trim().is_empty();
+            let address_ok = address.trim().is_empty() || detect::is_valid_address(&address);
+            let located = !manifest_row.text().trim().is_empty() || !address.trim().is_empty();
             install.set_sensitive(named && address_ok && located);
         }
     });
@@ -275,10 +273,8 @@ pub(super) fn wire_add(
                 .as_ref()
                 .map(|f| f.categories.as_slice())
                 .unwrap_or(&[]);
-            let manifest_keys: &[String] = found
-                .as_ref()
-                .map(|f| f.keywords.as_slice())
-                .unwrap_or(&[]);
+            let manifest_keys: &[String] =
+                found.as_ref().map(|f| f.keywords.as_slice()).unwrap_or(&[]);
 
             // No manifest: install the website address directly.
             let document_url = if manifest_url.is_empty() {
@@ -324,13 +320,12 @@ pub(super) fn wire_add(
             let created = Rc::clone(&created);
             let on_done = Rc::clone(&on_done);
             glib::spawn_future_local(async move {
-                let result = gio::spawn_blocking(
-                    move || -> Result<String, (Option<String>, String)> {
+                let result =
+                    gio::spawn_blocking(move || -> Result<String, (Option<String>, String)> {
                         let (profile, just_created) = match (new_name, reuse) {
                             (Some(_), Some(id)) => (id, false),
                             (Some(n), None) => (
-                                connector::create_profile(Some(n), None)
-                                    .map_err(|e| (None, e))?,
+                                connector::create_profile(Some(n), None).map_err(|e| (None, e))?,
                                 true,
                             ),
                             (None, _) => (existing.unwrap_or_default(), false),
@@ -341,9 +336,8 @@ pub(super) fn wire_add(
                         })
                         .map(|_| profile.clone())
                         .map_err(|e| (just_created.then_some(profile), e))
-                    },
-                )
-                .await;
+                    })
+                    .await;
 
                 install.set_sensitive(true);
                 install.set_label("Install");

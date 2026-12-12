@@ -4,11 +4,12 @@ use crate::connector;
 use crate::settings;
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+#[rustfmt::skip]
 static RUNTIME_OPTIONS: [(&str, &str, &str); 4] = [
     ("runtime_enable_wayland", "Use Wayland", "Sets MOZ_ENABLE_WAYLAND for web apps"),
     ("runtime_use_xinput2", "Use XInput 2", "Sets GTK_USE_PORTAL for web apps"),
@@ -27,7 +28,9 @@ pub(super) fn build(shared: &Shared) -> Runtime {
     // Runtime options
     let options = adw::PreferencesGroup::builder()
         .title("Runtime options")
-        .description("firefoxpwa's own options. They apply to web apps the next time they are launched.")
+        .description(
+            "firefoxpwa's own options. They apply to web apps the next time they are launched.",
+        )
         .build();
     let option_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
     let generation = Rc::new(Cell::new(0u32));
@@ -136,21 +139,27 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                             native_row
                                 .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
                             let installed = runtime.is_some();
-                            let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
+                            let is_flatpak =
+                                crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
                             if linked_runtime.get() {
                                 runtime_row.set_subtitle("Using linked system runtime");
                                 runtime_button.set_visible(false);
                                 runtime_uninstall_button.set_visible(false);
                                 runtime_link_button.set_label("Unlink");
-                                runtime_link_button.set_tooltip_text(Some("Remove the linked system runtime"));
+                                runtime_link_button
+                                    .set_tooltip_text(Some("Remove the linked system runtime"));
                                 runtime_link_button.set_visible(!is_flatpak);
                                 runtime_link_button.set_sensitive(!is_flatpak);
                             } else if installed {
-                                runtime_row.set_subtitle(&runtime.unwrap_or_else(|| "Installed".to_string()));
+                                runtime_row.set_subtitle(
+                                    &runtime.unwrap_or_else(|| "Installed".to_string()),
+                                );
                                 runtime_button.set_label("Reinstall");
                                 runtime_button.set_visible(true);
                                 runtime_button.set_sensitive(true);
-                                runtime_button.set_tooltip_text(Some("Download and install the Firefox runtime"));
+                                runtime_button.set_tooltip_text(Some(
+                                    "Download and install the Firefox runtime",
+                                ));
                                 runtime_uninstall_button.set_visible(true);
                                 runtime_uninstall_button.set_sensitive(true);
                                 runtime_link_button.set_visible(false);
@@ -159,10 +168,14 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                 runtime_button.set_label("Install");
                                 runtime_button.set_visible(true);
                                 runtime_button.set_sensitive(true);
-                                runtime_button.set_tooltip_text(Some("Download and install the Firefox runtime"));
+                                runtime_button.set_tooltip_text(Some(
+                                    "Download and install the Firefox runtime",
+                                ));
                                 runtime_uninstall_button.set_visible(false);
                                 runtime_link_button.set_label("Link");
-                                runtime_link_button.set_tooltip_text(Some("Link a system Firefox as runtime (experimental)"));
+                                runtime_link_button.set_tooltip_text(Some(
+                                    "Link a system Firefox as runtime (experimental)",
+                                ));
                                 runtime_link_button.set_visible(!is_flatpak);
                                 runtime_link_button.set_sensitive(!is_flatpak);
                             }
@@ -215,13 +228,15 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                 .and_then(|v| v.as_bool())
                                 .unwrap_or(false);
                             linked_runtime.set(linked);
-                            let is_flatpak = crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
+                            let is_flatpak =
+                                crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;
                             if linked {
                                 runtime_row.set_subtitle("Using linked system runtime");
                                 runtime_button.set_visible(false);
                                 runtime_uninstall_button.set_visible(false);
                                 runtime_link_button.set_label("Unlink");
-                                runtime_link_button.set_tooltip_text(Some("Remove the linked system runtime"));
+                                runtime_link_button
+                                    .set_tooltip_text(Some("Remove the linked system runtime"));
                                 runtime_link_button.set_visible(!is_flatpak);
                                 runtime_link_button.set_sensitive(!is_flatpak);
                             }
@@ -242,8 +257,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                     let dialog = dialog.clone();
                                     move |r| {
                                         let active = r.is_active();
-                                        config.borrow_mut()[key] =
-                                            serde_json::Value::Bool(active);
+                                        config.borrow_mut()[key] = serde_json::Value::Bool(active);
                                         let snapshot = config.borrow().clone();
                                         options.set_sensitive(false);
 
@@ -257,9 +271,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                             options.set_sensitive(true);
                                             match result {
                                                 Ok(Ok(())) => {}
-                                                Ok(Err(e)) => {
-                                                    dialog.add_toast(adw::Toast::new(&e))
-                                                }
+                                                Ok(Err(e)) => dialog.add_toast(adw::Toast::new(&e)),
                                                 Err(_) => dialog
                                                     .add_toast(adw::Toast::new("Saving failed")),
                                             }

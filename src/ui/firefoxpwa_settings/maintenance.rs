@@ -2,8 +2,8 @@ use super::Shared;
 use crate::connector;
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::rc::Rc;
 
 pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {

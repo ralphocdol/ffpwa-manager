@@ -1,16 +1,16 @@
-mod style;
 mod connector;
-mod profiles;
-mod ui;
-mod settings;
 mod detect;
-mod runtime;
 mod launcher;
 mod native;
+mod profiles;
+mod runtime;
+mod settings;
+mod style;
+mod ui;
 
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib, gtk};
+use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use ui::{content::Content, sidebar::Sidebar};
@@ -91,28 +91,28 @@ fn main() -> glib::ExitCode {
             move |index| {
                 let apps = apps.borrow();
                 let profiles = profiles.borrow();
-                let (title, description, shown): (String, String, Vec<&profiles::App>) =
-                    match index {
-                        0 => {
-                            *selected.borrow_mut() = None;
-                            content.set_editable(false);
-                            (
-                                "All Apps".to_string(),
-                                "Apps from every profile".to_string(),
-                                apps.iter().collect(),
-                            )
-                        }
-                        i => {
-                            let profile = &profiles[(i - 1) as usize];
-                            *selected.borrow_mut() = Some(profile.clone());
-                            content.set_editable(true);
-                            (
-                                profile.display_name(),
-                                profile.description(),
-                                apps.iter().filter(|a| a.profile == profile.ulid).collect(),
-                            )
-                        }
-                    };
+                let (title, description, shown): (String, String, Vec<&profiles::App>) = match index
+                {
+                    0 => {
+                        *selected.borrow_mut() = None;
+                        content.set_editable(false);
+                        (
+                            "All Apps".to_string(),
+                            "Apps from every profile".to_string(),
+                            apps.iter().collect(),
+                        )
+                    }
+                    i => {
+                        let profile = &profiles[(i - 1) as usize];
+                        *selected.borrow_mut() = Some(profile.clone());
+                        content.set_editable(true);
+                        (
+                            profile.display_name(),
+                            profile.description(),
+                            apps.iter().filter(|a| a.profile == profile.ulid).collect(),
+                        )
+                    }
+                };
                 content.set_header(&title, &description);
                 content.show_apps(&shown);
             }
@@ -297,7 +297,9 @@ fn main() -> glib::ExitCode {
             let sidebar = sidebar.clone();
             let window = window.clone();
             move |_| {
-                let Some(profile) = selected.borrow().clone() else { return };
+                let Some(profile) = selected.borrow().clone() else {
+                    return;
+                };
                 let index = sidebar.selected_index();
                 let id = profile.ulid.clone();
                 let app_count = apps
@@ -427,7 +429,10 @@ fn main() -> glib::ExitCode {
                 let reload = Rc::clone(&reload);
                 ui::app_dialog::present(
                     &window,
-                    ui::app_dialog::Target::Edit { app, profile_name: &profile_name },
+                    ui::app_dialog::Target::Edit {
+                        app,
+                        profile_name: &profile_name,
+                    },
                     move |_| reload(index),
                 );
             }

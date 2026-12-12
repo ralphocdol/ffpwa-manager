@@ -1,7 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::rc::Rc;
 
 use crate::connector;
@@ -45,7 +45,10 @@ fn id_group(profile: &Profile) -> adw::PreferencesGroup {
     group
 }
 
-fn delete_control(is_default: bool, app_count: usize) -> (gtk::MenuButton, gtk::Popover, gtk::Button) {
+fn delete_control(
+    is_default: bool,
+    app_count: usize,
+) -> (gtk::MenuButton, gtk::Popover, gtk::Button) {
     let (title, detail, action) = if is_default {
         (
             "Reset the default profile?",
@@ -94,7 +97,11 @@ fn delete_control(is_default: bool, app_count: usize) -> (gtk::MenuButton, gtk::
     let popover = gtk::Popover::builder().child(&body).build();
     let button = gtk::MenuButton::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text(if is_default { "Reset profile" } else { "Delete profile" })
+        .tooltip_text(if is_default {
+            "Reset profile"
+        } else {
+            "Delete profile"
+        })
         .popover(&popover)
         .css_classes(["raised", "destructive-action"])
         .build();
@@ -152,7 +159,11 @@ pub fn present(
     toolbar.set_content(Some(&page));
 
     let dialog = adw::Dialog::builder()
-        .title(if editing { "Edit Profile" } else { "New Profile" })
+        .title(if editing {
+            "Edit Profile"
+        } else {
+            "New Profile"
+        })
         .content_width(420)
         .child(&toolbar)
         .build();
@@ -199,8 +210,7 @@ pub fn present(
                 let on_deleted = Rc::clone(&on_deleted);
                 let id = id.clone();
                 glib::spawn_future_local(async move {
-                    let result =
-                        gio::spawn_blocking(move || connector::remove_profile(&id)).await;
+                    let result = gio::spawn_blocking(move || connector::remove_profile(&id)).await;
 
                     match result {
                         Ok(Ok(())) => {

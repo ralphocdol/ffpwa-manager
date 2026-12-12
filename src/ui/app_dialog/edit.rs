@@ -1,14 +1,14 @@
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::connector::{self, SiteUpdate};
 use crate::profiles::App;
 
-use super::{custom_or_none, opt, Form};
+use super::{Form, custom_or_none, opt};
 
 struct Mode {
     id: &'static str,
@@ -18,6 +18,7 @@ struct Mode {
     icons: bool,
 }
 
+#[rustfmt::skip]
 static MODES: [Mode; 4] = [
     Mode { id: "all", short: "Apply & Refresh", long: "Apply and refresh manifest & icons", manifest: true, icons: true },
     Mode { id: "manifest", short: "Apply + Manifest", long: "Apply and refresh manifest only", manifest: true, icons: false },
@@ -99,17 +100,16 @@ pub(super) fn wire_edit(
     });
 
     let current = Rc::new(RefCell::new("all".to_string()));
-    let action = gio::SimpleAction::new_stateful(
-        "mode",
-        Some(glib::VariantTy::STRING),
-        &"all".to_variant(),
-    );
+    let action =
+        gio::SimpleAction::new_stateful("mode", Some(glib::VariantTy::STRING), &"all".to_variant());
     action.connect_activate({
         let current = Rc::clone(&current);
         let apply = apply.clone();
         move |action, param| {
             let Some(param) = param else { return };
-            let Some(id) = param.get::<String>() else { return };
+            let Some(id) = param.get::<String>() else {
+                return;
+            };
             action.set_state(param);
             apply.set_label(mode(&id).short);
             *current.borrow_mut() = id;
@@ -179,8 +179,7 @@ pub(super) fn wire_edit(
             let id = id.clone();
             let profile = profile.clone();
             glib::spawn_future_local(async move {
-                let result =
-                    gio::spawn_blocking(move || connector::uninstall_site(&id)).await;
+                let result = gio::spawn_blocking(move || connector::uninstall_site(&id)).await;
 
                 match result {
                     Ok(Ok(())) => {
@@ -243,8 +242,7 @@ pub(super) fn wire_edit(
             let profile = profile.clone();
             let current = Rc::clone(&current);
             glib::spawn_future_local(async move {
-                let result =
-                    gio::spawn_blocking(move || connector::update_site(update)).await;
+                let result = gio::spawn_blocking(move || connector::update_site(update)).await;
                 apply.set_sensitive(true);
 
                 match result {

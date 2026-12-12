@@ -1,7 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -96,7 +96,8 @@ impl Preview {
             }
         };
         show_name(&form.name_row.text());
-        form.name_row.connect_changed(move |row| show_name(&row.text()));
+        form.name_row
+            .connect_changed(move |row| show_name(&row.text()));
 
         match (app, address) {
             (Some(app), _) => subtitle.set_text(&app.url()),
@@ -145,8 +146,7 @@ impl Preview {
     }
 
     pub(super) fn set_default_from_bytes(&self, bytes: Option<&[u8]>) {
-        let texture =
-            bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&glib::Bytes::from(b)).ok());
+        let texture = bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&glib::Bytes::from(b)).ok());
         *self.default_icon.borrow_mut() = match texture {
             Some(texture) => DefaultIcon::Texture(texture),
             None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
@@ -278,23 +278,23 @@ fn to_square_png(bytes: &[u8]) -> Option<Vec<u8>> {
     use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
 
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(bytes));
-    let scaled = Pixbuf::from_stream_at_scale(
-        &stream,
-        ICON_SIZE,
-        ICON_SIZE,
-        true,
-        gio::Cancellable::NONE,
-    )
-    .ok()?;
+    let scaled =
+        Pixbuf::from_stream_at_scale(&stream, ICON_SIZE, ICON_SIZE, true, gio::Cancellable::NONE)
+            .ok()?;
 
     // Always a full square, so a wide or tall image can't end up in a folder like 256x200
     let canvas = Pixbuf::new(Colorspace::Rgb, true, 8, ICON_SIZE, ICON_SIZE)?;
     canvas.fill(0x0000_0000);
 
     let (w, h) = (scaled.width(), scaled.height());
+    #[rustfmt::skip]
     scaled.copy_area(0, 0, w, h, &canvas, (ICON_SIZE - w) / 2, (ICON_SIZE - h) / 2);
 
-    Some(gtk::gdk::Texture::for_pixbuf(&canvas).save_to_png_bytes().to_vec())
+    Some(
+        gtk::gdk::Texture::for_pixbuf(&canvas)
+            .save_to_png_bytes()
+            .to_vec(),
+    )
 }
 
 /// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there.
@@ -467,8 +467,14 @@ mod tests {
 
     #[test]
     fn image_type_is_sniffed_from_the_bytes() {
-        assert_eq!(sniff_image_type(&[0x89, b'P', b'N', b'G', 0x0D]), Some("image/png"));
-        assert_eq!(sniff_image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(
+            sniff_image_type(&[0x89, b'P', b'N', b'G', 0x0D]),
+            Some("image/png")
+        );
+        assert_eq!(
+            sniff_image_type(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some("image/jpeg")
+        );
         assert_eq!(sniff_image_type(b"GIF89a"), Some("image/gif"));
         assert_eq!(sniff_image_type(b"RIFF1234WEBP0"), Some("image/webp"));
         assert_eq!(sniff_image_type(&[0, 0, 1, 0, 0]), Some("image/x-icon"));

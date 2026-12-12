@@ -1,7 +1,7 @@
+use adw::gio;
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
-use adw::gio;
 
 fn credit_group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
