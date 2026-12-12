@@ -145,6 +145,6 @@ See the [LICENSE](LICENSE) file for the complete license text.
 
 This application relies on [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox). PWAsForFirefox is an independent project licensed under the Mozilla Public License 2.0 (MPL-2.0).
 
-When using Managed mode (including Flatpak), the app can extract the native program from a user-supplied official RPM into an app-owned directory. In the Flatpak build, after installing it, the app patches the bundled `userchrome/profile/chrome/pwa/utils/systemIntegration.sys.mjs` on the user's local copy only (inside the Flatpak app's data directory) so window identities are namespaced under the Flatpak app ID. The modified file is not redistributed.
+When using Managed mode, the app can extract the native program from a user-supplied official RPM into an app-owned directory.
 
 This project is independently developed and is not affiliated with or endorsed by the PWAsForFirefox developers.
