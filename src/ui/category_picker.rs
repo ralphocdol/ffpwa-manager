@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 #[rustfmt::skip]
-pub const PICKER_CATEGORIES: &[&str] = &[
+pub const KNOWN_CATEGORIES: &[&str] = &[
     "audio-video", "music", "video", "development",
     "education", "game", "graphics", "network",
     "office", "utility", "system", "security",
