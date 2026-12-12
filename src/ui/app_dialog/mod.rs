@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::profiles::App;
-use crate::ui::category_picker::TagPicker;
+use crate::ui::category_picker::{KNOWN_CATEGORIES, TagPicker};
 use crate::ui::util::first_icon;
 
 use add::{AddForm, wire_add};
@@ -126,8 +126,16 @@ impl Form {
                 &app.map(|a| a.display_name()).unwrap_or_default(),
             ),
             desc_row: entry("Description", &app.map(|a| a.description()).unwrap_or_default()),
-            cats: TagPicker::new("Categories", app.map(|a| a.categories()).unwrap_or_default()),
-            keys: TagPicker::new("Keywords", app.map(|a| a.keywords()).unwrap_or_default()),
+            cats: TagPicker::new(
+                "Categories",
+                app.map(|a| a.categories()).unwrap_or_default(),
+                KNOWN_CATEGORIES.iter().map(|s| s.to_string()).collect(),
+            ),
+            keys: TagPicker::new(
+                "Keywords",
+                app.map(|a| a.keywords()).unwrap_or_default(),
+                Vec::new(),
+            ),
             start_row: entry(
                 "Start URL",
                 &app.map(|a| a.start_url()).unwrap_or_default(),
