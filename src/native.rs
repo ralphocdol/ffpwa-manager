@@ -5,12 +5,13 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::settings;
 
 const RELEASES_API: &str =
     "https://api.github.com/repos/filips123/PWAsForFirefox/releases/latest";
+const UPDATE_CHECK_TTL: Duration = Duration::from_secs(10 * 60);
 
 /// Version of the native program that was installed.
 pub struct Installed {
@@ -86,6 +87,23 @@ pub fn latest_upstream_version() -> Result<String, String> {
         .map(|tag| tag.trim_start_matches('v').to_string())
         .filter(|version| !version.is_empty())
         .ok_or_else(|| "no release version in response".to_string())
+}
+
+/// Current Unix timestamp in seconds.
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// Time left before another manual update check is allowed.
+pub fn update_check_remaining(checked_at: Option<u64>) -> Duration {
+    let Some(checked_at) = checked_at else {
+        return Duration::ZERO;
+    };
+    let elapsed = unix_now().saturating_sub(checked_at);
+    UPDATE_CHECK_TTL.saturating_sub(Duration::from_secs(elapsed))
 }
 
 /// Compares dotted release versions, ignoring a leading `v`.
