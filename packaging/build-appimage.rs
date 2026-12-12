@@ -203,6 +203,17 @@ fn build_standard(
         &metainfo_destination,
     )?;
 
+    let dir_icon = appdir.join(".DirIcon");
+    if !dir_icon.exists() {
+        let icon_name = format!("{ID}.svg");
+        if appdir.join(&icon_name).exists() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&icon_name, &dir_icon)?;
+            #[cfg(not(unix))]
+            fs::copy(appdir.join(&icon_name), &dir_icon)?;
+        }
+    }
+
     let output_path = dist.join(&package_name);
     let mut output = Command::new(&linuxdeploy);
     output
@@ -244,6 +255,15 @@ fn build_bare(root: &Path, build: &Path, dist: &Path, tools: &Path, version: &st
     // appimagetool wants the desktop file and icon at the top level...
     fs::copy(&desktop, appdir.join(format!("{ID}.desktop")))?;
     fs::copy(&icon, appdir.join(format!("{ID}.svg")))?;
+    // .DirIcon is what AppImage thumbnailers (e.g. GNOME AppImage Thumbnailer) look for.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(format!("{ID}.svg"), appdir.join(".DirIcon"))?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::copy(&icon, appdir.join(".DirIcon"))?;
+    }
 
     // ...and the usual install locations for desktop integration and AppStream
     let applications = appdir.join("usr/share/applications");
