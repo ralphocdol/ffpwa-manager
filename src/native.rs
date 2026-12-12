@@ -9,8 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::settings;
 
-const RELEASES_API: &str =
-    "https://api.github.com/repos/filips123/PWAsForFirefox/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/filips123/PWAsForFirefox/releases/latest";
 const UPDATE_CHECK_TTL: Duration = Duration::from_secs(10 * 60);
 
 /// Version of the native program that was installed.

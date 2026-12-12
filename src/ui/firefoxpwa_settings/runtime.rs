@@ -74,8 +74,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
             let remaining = native::update_check_remaining(settings.native_checked_at);
             let current = installed_version.borrow().clone();
 
-            native_check
-                .set_sensitive(current.is_some() && remaining.is_zero() && !checking.get());
+            native_check.set_sensitive(current.is_some() && remaining.is_zero() && !checking.get());
             if checking.get() {
                 native_check.set_tooltip_text(Some("Checking for updates…"));
             } else if let Some(checked_at) = settings.native_checked_at {
