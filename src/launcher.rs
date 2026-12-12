@@ -226,3 +226,59 @@ fn fix_system_integration_line(line: &str) -> String {
     }
     line.to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_quotes_shell_values() {
+        assert_eq!(sh_single_quote(""), "''");
+        assert_eq!(sh_single_quote("plain"), "'plain'");
+        assert_eq!(sh_single_quote("a'b"), "'a'\"'\"'b'");
+    }
+
+    #[test]
+    fn flatpak_lines_are_namespaced() {
+        assert_eq!(
+            fix_flatpak_line("StartupWMClass=FFPWA-abc"),
+            "StartupWMClass=io.github.ralphocdol.ffpwamanager.FFPWA-abc"
+        );
+        assert_eq!(
+            fix_flatpak_line("Exec=/usr/bin/firefoxpwa site launch abc --url https://x"),
+            "Exec=flatpak run --command=firefoxpwa io.github.ralphocdol.ffpwamanager site launch abc --url https://x"
+        );
+        assert_eq!(
+            fix_flatpak_line("Exec=/usr/bin/firefoxpwa"),
+            "Exec=/usr/bin/firefoxpwa"
+        );
+        assert_eq!(fix_flatpak_line("Name=Example"), "Name=Example");
+        assert_eq!(fix_flatpak_line("StartupWMClass=Other"), "StartupWMClass=Other");
+    }
+
+    #[test]
+    fn managed_lines_use_the_wrapper() {
+        let cmd = Path::new("/home/user/.local/share/ffpwa-manager/firefoxpwa/bin/run-firefoxpwa");
+        assert_eq!(
+            fix_managed_line("Exec=/usr/bin/firefoxpwa site launch abc", cmd),
+            "Exec=/home/user/.local/share/ffpwa-manager/firefoxpwa/bin/run-firefoxpwa site launch abc"
+        );
+        assert_eq!(
+            fix_managed_line("Exec=/usr/bin/firefoxpwa", cmd),
+            "Exec=/usr/bin/firefoxpwa"
+        );
+        assert_eq!(fix_managed_line("Icon=abc", cmd), "Icon=abc");
+    }
+
+    #[test]
+    fn system_integration_window_identity_is_namespaced() {
+        for attribute in ["windowclass", "windowname"] {
+            let line = format!("site.setAttribute('{attribute}', `FFPWA-${{site.ulid}}`);");
+            assert_eq!(
+                fix_system_integration_line(&line),
+                format!("site.setAttribute('{attribute}', `io.github.ralphocdol.ffpwamanager.FFPWA-${{site.ulid}}`);")
+            );
+        }
+        assert_eq!(fix_system_integration_line("const x = 1;"), "const x = 1;");
+    }
+}

@@ -352,3 +352,26 @@ pub fn present(
 
     dialog.present(Some(parent));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opt_trims_and_drops_empty_values() {
+        assert_eq!(opt("  hello ").as_deref(), Some("hello"));
+        assert_eq!(opt("   "), None);
+        assert_eq!(opt(""), None);
+    }
+
+    #[test]
+    fn custom_values_are_only_kept_when_they_differ() {
+        let manifest = vec!["news".to_string()];
+        assert_eq!(custom_or_none(vec![], &manifest), None);
+        assert_eq!(custom_or_none(manifest.clone(), &manifest), None);
+        assert_eq!(
+            custom_or_none(vec!["blog".to_string()], &manifest),
+            Some(vec!["blog".to_string()])
+        );
+    }
+}

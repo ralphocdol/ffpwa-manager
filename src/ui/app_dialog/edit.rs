@@ -284,3 +284,23 @@ pub(super) fn wire_edit(
         move |_| do_save(true)
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_mode_looks_up_known_ids_and_falls_back() {
+        let manifest = mode("manifest");
+        assert_eq!(manifest.id, "manifest");
+        assert!(manifest.manifest);
+        assert!(!manifest.icons);
+
+        let icons = mode("icons");
+        assert_eq!(icons.id, "icons");
+        assert!(!icons.manifest);
+        assert!(icons.icons);
+
+        assert_eq!(mode("unknown").id, "all");
+    }
+}

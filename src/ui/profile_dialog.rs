@@ -225,3 +225,15 @@ pub fn present(
 
     dialog.present(Some(parent));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opt_trims_and_drops_empty_values() {
+        assert_eq!(opt("  hello ").as_deref(), Some("hello"));
+        assert_eq!(opt(""), None);
+        assert_eq!(opt("   "), None);
+    }
+}

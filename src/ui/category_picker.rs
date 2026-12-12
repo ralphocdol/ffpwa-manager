@@ -199,3 +199,18 @@ impl TagPicker {
         self.row.set_subtitle(&summary(&self.selected.borrow()));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_lists_selected_categories() {
+        assert_eq!(summary(&[]), "None");
+        assert_eq!(summary(&["news".to_string()]), "news");
+        assert_eq!(
+            summary(&["news".to_string(), "blog".to_string()]),
+            "news, blog"
+        );
+    }
+}

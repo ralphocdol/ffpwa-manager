@@ -452,3 +452,59 @@ pub(super) fn wire_icon_embed_button(form: &Rc<Form>, banner: &adw::Banner) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_listed_square_sizes_are_accepted() {
+        assert!(is_listed_size(256, 256));
+        assert!(is_listed_size(512, 512));
+        assert!(!is_listed_size(256, 128));
+        assert!(!is_listed_size(100, 100));
+    }
+
+    #[test]
+    fn image_type_is_sniffed_from_the_bytes() {
+        assert_eq!(sniff_image_type(&[0x89, b'P', b'N', b'G', 0x0D]), Some("image/png"));
+        assert_eq!(sniff_image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(sniff_image_type(b"GIF89a"), Some("image/gif"));
+        assert_eq!(sniff_image_type(b"RIFF1234WEBP0"), Some("image/webp"));
+        assert_eq!(sniff_image_type(&[0, 0, 1, 0, 0]), Some("image/x-icon"));
+        assert_eq!(
+            sniff_image_type(b"<svg xmlns=\"http://www.w3.org/2000/svg\">"),
+            Some("image/svg+xml")
+        );
+        assert_eq!(sniff_image_type(b"not an image"), None);
+    }
+
+    #[test]
+    fn data_urls_decode_base64_and_percent_encoding() {
+        assert_eq!(
+            decode_data_url("data:image/png;base64,aGVsbG8="),
+            Some(b"hello".to_vec())
+        );
+        assert_eq!(
+            decode_data_url("data:text/plain,hello%20world").as_deref(),
+            Some(&b"hello world"[..])
+        );
+        assert_eq!(decode_data_url("not a data url"), None);
+    }
+
+    #[test]
+    fn icon_data_url_rejects_unknown_formats() {
+        assert_eq!(
+            icon_data_url(b"not an image"),
+            Err("That doesn't look like a PNG, JPEG, GIF, WebP, ICO or SVG image")
+        );
+    }
+
+    #[test]
+    fn icon_data_url_keeps_svgs_as_is() {
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+        let url = icon_data_url(svg).unwrap();
+        assert!(url.starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(decode_data_url(&url).as_deref(), Some(&svg[..]));
+    }
+}

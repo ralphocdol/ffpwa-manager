@@ -165,3 +165,102 @@ pub fn load() -> (Vec<Profile>, Vec<App>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(value: serde_json::Value) -> App {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn app_values_prefer_config_then_manifest() {
+        let app = app(serde_json::json!({
+            "ulid": "abc",
+            "profile": "p",
+            "config": {
+                "name": "Config Name",
+                "document_url": "https://example.com",
+                "icon_url": "https://example.com/icon.png",
+                "launch_on_login": true
+            },
+            "manifest": {
+                "name": "Manifest Name",
+                "description": "Manifest description",
+                "start_url": "https://example.com/start",
+                "categories": ["news"],
+                "keywords": ["k"]
+            }
+        }));
+        assert_eq!(app.display_name(), "Config Name");
+        assert_eq!(app.url(), "https://example.com");
+        assert_eq!(app.description(), "Manifest description");
+        assert_eq!(app.start_url(), "https://example.com/start");
+        assert_eq!(app.categories(), vec!["news".to_string()]);
+        assert!(app.keywords().is_empty());
+        assert_eq!(app.icon_url(), "https://example.com/icon.png");
+        assert!(app.launch_on_login());
+        assert!(!app.launch_on_browser());
+    }
+
+    #[test]
+    fn app_falls_back_to_manifest_and_defaults() {
+        let app = app(serde_json::json!({
+            "ulid": "abc",
+            "profile": "p",
+            "config": {"name": ""},
+            "manifest": {
+                "name": "Manifest Name",
+                "categories": ["news"],
+                "keywords": ["k"]
+            }
+        }));
+        assert_eq!(app.display_name(), "Manifest Name");
+        assert_eq!(app.categories(), vec!["news".to_string()]);
+        assert_eq!(app.manifest_categories(), vec!["news".to_string()]);
+        assert_eq!(app.manifest_keywords(), vec!["k".to_string()]);
+        assert_eq!(app.start_url(), "");
+        assert_eq!(app.description(), "");
+    }
+
+    #[test]
+    fn unnamed_app_has_a_placeholder_name() {
+        let app = app(serde_json::json!({"ulid": "abc", "profile": "p"}));
+        assert_eq!(app.display_name(), "Unnamed");
+    }
+
+    #[test]
+    fn profile_display_name_defaults() {
+        let profile = Profile {
+            ulid: "0".to_string(),
+            name: None,
+            description: None,
+        };
+        assert_eq!(profile.display_name(), "Default");
+        assert_eq!(profile.description(), "");
+
+        let profile = Profile {
+            ulid: "0".to_string(),
+            name: Some("Work".to_string()),
+            description: Some("Desc".to_string()),
+        };
+        assert_eq!(profile.display_name(), "Work");
+        assert_eq!(profile.description(), "Desc");
+
+        let profile = Profile {
+            ulid: "0".to_string(),
+            name: Some(String::new()),
+            description: None,
+        };
+        assert_eq!(profile.display_name(), "Default");
+    }
+
+    #[test]
+    fn default_profile_uses_the_zero_ulid() {
+        let profile = default_profile();
+        assert_eq!(profile.ulid, "00000000000000000000000000");
+        assert_eq!(profile.display_name(), "Default");
+        assert_eq!(profile.description(), "");
+    }
+}

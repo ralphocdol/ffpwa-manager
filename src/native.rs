@@ -240,4 +240,23 @@ mod tests {
 
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn validates_arch_for_this_platform() {
+        let expected = match std::env::consts::ARCH {
+            "x86_64" => Some("x86_64"),
+            "aarch64" => Some("aarch64"),
+            "x86" => Some("i686"),
+            "arm" => Some("armv7hl"),
+            _ => None,
+        };
+
+        match expected {
+            Some(expected) => {
+                assert!(validate_arch(expected).is_ok());
+                assert!(validate_arch("definitely-wrong").is_err());
+            }
+            None => assert!(validate_arch("anything").is_ok()),
+        }
+    }
 }

@@ -205,3 +205,57 @@ pub fn set(new: Settings) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_scale_is_clamped() {
+        assert_eq!(Settings::default().text_scale_percent(), 100);
+        assert_eq!(
+            Settings {
+                text_scale: Some(10),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            50
+        );
+        assert_eq!(
+            Settings {
+                text_scale: Some(500),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            200
+        );
+        assert_eq!(
+            Settings {
+                text_scale: Some(125),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            125
+        );
+    }
+
+    #[test]
+    fn explicit_paths_override_defaults() {
+        let settings = Settings {
+            data_dir: Some(PathBuf::from("/tmp/data")),
+            sys_dir: Some(PathBuf::from("/tmp/sys")),
+            connector: Some(PathBuf::from("/tmp/connector")),
+            ..Default::default()
+        };
+        assert_eq!(settings.data_dir(), PathBuf::from("/tmp/data"));
+        assert_eq!(settings.data_dir_override(), Some(Path::new("/tmp/data")));
+        assert_eq!(settings.sys_dir(), PathBuf::from("/tmp/sys"));
+        assert_eq!(settings.sys_dir_override(), Some(Path::new("/tmp/sys")));
+        assert_eq!(settings.config_file(), PathBuf::from("/tmp/data/config.json"));
+        assert_eq!(settings.connector_path(), PathBuf::from("/tmp/connector"));
+
+        let defaults = Settings::default();
+        assert_eq!(defaults.data_dir_override(), None);
+        assert_eq!(defaults.sys_dir_override(), None);
+    }
+}
