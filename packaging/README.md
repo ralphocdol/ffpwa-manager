@@ -1,4 +1,5 @@
 # Flatpak
+Not officially supported at the moment.
 
 ## Building
 
