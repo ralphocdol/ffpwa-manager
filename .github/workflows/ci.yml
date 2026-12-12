@@ -43,6 +43,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets
 
+      - name: Test
+        run: cargo test --all-targets
+
       - name: Format check (non-blocking)
         continue-on-error: true
         run: cargo fmt --all -- --check

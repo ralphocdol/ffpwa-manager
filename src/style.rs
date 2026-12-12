@@ -18,7 +18,7 @@ pub fn load_css() {
           banner.warning {
             --banner-color: var(--warning-bg-color);
           }
-        "
+        ",
     );
 
     gtk::style_context_add_provider_for_display(
@@ -35,7 +35,9 @@ thread_local! {
 
 /// Scales all text in the app. 100 means "exactly what the system says".
 pub fn apply_text_scale(percent: u32) {
-    let Some(settings) = gtk::Settings::default() else { return };
+    let Some(settings) = gtk::Settings::default() else {
+        return;
+    };
 
     BASE_DPI.with(|base| {
         // Nothing to do at 100% until we have changed something

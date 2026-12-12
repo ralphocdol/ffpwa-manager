@@ -1,8 +1,8 @@
+use libadwaita::glib;
 use serde_json::Value;
 use std::time::Duration;
 use ureq::ResponseExt;
 use url::Url;
-use libadwaita::glib;
 
 #[derive(Debug, Clone)]
 pub struct Detected {
@@ -58,7 +58,9 @@ fn attr(tag: &str, name: &str) -> Option<String> {
             continue;
         }
         let rest = tag[from..].trim_start();
-        let Some(rest) = rest.strip_prefix('=') else { continue };
+        let Some(rest) = rest.strip_prefix('=') else {
+            continue;
+        };
         let rest = rest.trim_start();
         return match rest.chars().next()? {
             q @ ('"' | '\'') => rest[1..].split(q).next().map(str::to_string),
@@ -81,8 +83,10 @@ fn find_manifest(html: &str, base: &Url) -> Option<Url> {
         from = end;
         let tag = &html[start..end];
 
-        let is_manifest = attr(tag, "rel")
-            .is_some_and(|rel| rel.split_whitespace().any(|t| t.eq_ignore_ascii_case("manifest")));
+        let is_manifest = attr(tag, "rel").is_some_and(|rel| {
+            rel.split_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("manifest"))
+        });
         if !is_manifest {
             continue;
         }
@@ -182,8 +186,12 @@ fn best_icon_url(manifest: &Value, manifest_url: &Url) -> Option<Url> {
         if !purpose.is_empty() && purpose.split_whitespace().all(|p| p == "monochrome") {
             continue;
         }
-        let Some(src) = icon["src"].as_str() else { continue };
-        let Ok(url) = manifest_url.join(src) else { continue };
+        let Some(src) = icon["src"].as_str() else {
+            continue;
+        };
+        let Ok(url) = manifest_url.join(src) else {
+            continue;
+        };
 
         // "192x192 512x512" -> 512, "any" (scalable) -> 512
         let size = icon["sizes"]
@@ -194,7 +202,10 @@ fn best_icon_url(manifest: &Value, manifest_url: &Url) -> Option<Url> {
                 if s.eq_ignore_ascii_case("any") {
                     512
                 } else {
-                    s.split(['x', 'X']).next().and_then(|w| w.parse().ok()).unwrap_or(0)
+                    s.split(['x', 'X'])
+                        .next()
+                        .and_then(|w| w.parse().ok())
+                        .unwrap_or(0)
                 }
             })
             .max()
@@ -233,11 +244,15 @@ fn page_icons(html: &str, base: &Url) -> Vec<Value> {
 
     while let Some(pos) = lower[from..].find("<link") {
         let start = from + pos;
-        let Some(end) = lower[start..].find('>').map(|e| start + e) else { break };
+        let Some(end) = lower[start..].find('>').map(|e| start + e) else {
+            break;
+        };
         from = end;
         let tag = &html[start..end];
 
-        let Some(rel) = attr(tag, "rel").map(|r| r.to_ascii_lowercase()) else { continue };
+        let Some(rel) = attr(tag, "rel").map(|r| r.to_ascii_lowercase()) else {
+            continue;
+        };
         if !rel.contains("icon") {
             continue;
         }
@@ -247,13 +262,18 @@ fn page_icons(html: &str, base: &Url) -> Vec<Value> {
         {
             continue;
         }
-        let Some(href) = attr(tag, "href") else { continue };
-        let Ok(src) = base.join(&href.replace("&amp;", "&")) else { continue };
+        let Some(href) = attr(tag, "href") else {
+            continue;
+        };
+        let Ok(src) = base.join(&href.replace("&amp;", "&")) else {
+            continue;
+        };
 
         let is_mask = rel.contains("mask-icon");
         let mime = attr(tag, "type")
             .filter(|t| {
-                t.split_once('/').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+                t.split_once('/')
+                    .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
                     && !t.contains(char::is_whitespace)
             })
             .or_else(|| is_mask.then(|| "image/svg+xml".to_string()));
@@ -368,7 +388,9 @@ fn decode_data_manifest(url: &str) -> Option<String> {
     let bytes = if header.ends_with(";base64") {
         glib::base64_decode(payload)
     } else {
-        glib::Uri::unescape_string(payload, None)?.as_bytes().to_vec()
+        glib::Uri::unescape_string(payload, None)?
+            .as_bytes()
+            .to_vec()
     };
     String::from_utf8(bytes).ok()
 }
@@ -413,8 +435,8 @@ pub fn detect(input: &str) -> Result<Detected, String> {
     };
 
     // Best effort: a missing icon just means the preview keeps its placeholder
-    let icon = best_icon_url(&manifest, &icon_base)
-        .and_then(|url| fetch_bytes(&agent, url.as_str()).ok());
+    let icon =
+        best_icon_url(&manifest, &icon_base).and_then(|url| fetch_bytes(&agent, url.as_str()).ok());
 
     Ok(Detected {
         document_url: base.to_string(),
@@ -427,4 +449,259 @@ pub fn detect(input: &str) -> Result<Detected, String> {
         fallback_description,
         icon,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[rustfmt::skip]
+    #[test]
+    fn attr_reads_quoted_and_unquoted_values() {
+        assert_eq!(
+            attr(r#"<link rel="manifest""#, "rel").as_deref(),
+            Some("manifest")
+        );
+        assert_eq!(attr("<link rel='manifest'>", "rel").as_deref(), Some("manifest"));
+        assert_eq!(attr("<link rel=manifest>", "rel").as_deref(), Some("manifest"));
+        assert_eq!(attr("<link rel=manifest>", "href"), None);
+    }
+
+    #[test]
+    fn find_manifest_resolves_the_href() {
+        let base = Url::parse("https://example.com/dir/page").unwrap();
+        let html = r#"<link rel="manifest" href="app.webmanifest">"#;
+        assert_eq!(
+            find_manifest(html, &base)
+                .map(|url| url.to_string())
+                .as_deref(),
+            Some("https://example.com/dir/app.webmanifest")
+        );
+        assert!(find_manifest(r#"<link rel="stylesheet" href="a.css">"#, &base).is_none());
+    }
+
+    #[test]
+    fn clean_collapses_whitespace_and_entities() {
+        assert_eq!(clean("  hello\n  world  ").as_deref(), Some("hello world"));
+        assert_eq!(
+            clean("&amp; &lt;tag&gt; &quot;q&quot; &#39;s&#39; &#x27;x&#x27;").as_deref(),
+            Some("& <tag> \"q\" 's' 'x'")
+        );
+        assert_eq!(clean("   \n\t "), None);
+    }
+
+    #[test]
+    fn page_title_uses_the_title_element() {
+        let html = "<html><head><title>  My &amp; Site </title></head></html>";
+        assert_eq!(page_title(html).as_deref(), Some("My & Site"));
+        assert_eq!(page_title("<p>no title</p>"), None);
+    }
+
+    #[test]
+    fn meta_content_matches_the_name_attribute() {
+        let html = r#"<meta name="description" content="A &amp; B"><meta property="og:title" content="x">"#;
+        assert_eq!(meta_description(html).as_deref(), Some("A & B"));
+        assert_eq!(meta_content(html, "missing"), None);
+        assert_eq!(
+            meta_content(
+                r#"<meta NAME="Description" CONTENT="Upper">"#,
+                "description"
+            )
+            .as_deref(),
+            Some("Upper")
+        );
+    }
+
+    #[test]
+    fn string_list_accepts_arrays_and_comma_separated_strings() {
+        let manifest = serde_json::json!({
+            "categories": ["  news ", "", "blog"],
+            "keywords": "weather, maps,, news",
+            "other": 7
+        });
+        assert_eq!(
+            string_list(&manifest, "categories"),
+            vec!["news".to_string(), "blog".to_string()]
+        );
+        assert_eq!(
+            string_list(&manifest, "keywords"),
+            vec![
+                "weather".to_string(),
+                "maps".to_string(),
+                "news".to_string()
+            ]
+        );
+        assert!(string_list(&manifest, "other").is_empty());
+        assert!(string_list(&manifest, "missing").is_empty());
+    }
+
+    #[test]
+    fn best_icon_url_prefers_the_largest_usable_icon() {
+        let manifest_url = Url::parse("https://example.com/manifest.json").unwrap();
+        let manifest = serde_json::json!({
+            "icons": [
+                {"src": "small.png", "sizes": "64x64"},
+                {"src": "scalable.svg", "sizes": "any"},
+                {"src": "mono.svg", "purpose": "monochrome"}
+            ]
+        });
+        assert_eq!(
+            best_icon_url(&manifest, &manifest_url)
+                .map(|url| url.to_string())
+                .as_deref(),
+            Some("https://example.com/scalable.svg")
+        );
+        assert!(best_icon_url(&serde_json::json!({}), &manifest_url).is_none());
+    }
+
+    #[test]
+    fn icon_sizes_are_any_or_width_by_height() {
+        assert!(is_icon_size("any"));
+        assert!(is_icon_size("192X192"));
+        assert!(!is_icon_size("192"));
+        assert!(!is_icon_size("192x"));
+        assert!(!is_icon_size("192x192x2"));
+        assert!(!is_icon_size("axb"));
+    }
+
+    #[test]
+    fn page_icons_collects_declared_icons() {
+        let base = Url::parse("https://example.com/page").unwrap();
+        let html = r#"
+            <link rel="icon" href="/favicon.png" sizes="32x32">
+            <link rel="mask-icon" href="/mask.svg">
+            <link rel="apple-touch-icon" href="/dark.png" media="(prefers-color-scheme: dark)">
+        "#;
+        let icons = page_icons(html, &base);
+        assert_eq!(icons.len(), 2);
+        assert_eq!(icons[0]["src"], "https://example.com/favicon.png");
+        assert_eq!(icons[0]["sizes"], "32x32");
+        assert_eq!(icons[0]["purpose"], "any");
+        assert_eq!(icons[1]["src"], "https://example.com/mask.svg");
+        assert_eq!(icons[1]["type"], "image/svg+xml");
+        assert_eq!(icons[1]["sizes"], "any");
+        assert_eq!(icons[1]["purpose"], "monochrome");
+    }
+
+    #[test]
+    fn data_manifest_urls_round_trip() {
+        let manifest = serde_json::json!({"name": "Example", "start_url": "https://example.com"});
+        let url = data_manifest_url(&manifest);
+        assert!(url.starts_with("data:application/manifest+json;base64,"));
+        assert_eq!(decode_data_manifest(&url).unwrap(), manifest.to_string());
+        assert_eq!(
+            decode_data_manifest("data:application/json,%7B%7D").as_deref(),
+            Some("{}")
+        );
+        assert!(decode_data_manifest("https://example.com").is_none());
+        assert!(decode_data_manifest("data:application/json").is_none());
+    }
+
+    #[test]
+    fn page_manifest_is_built_from_the_page() {
+        let base = Url::parse("https://example.com/page").unwrap();
+        let html = r#"<html><head><title>My Site</title><meta name="description" content="Desc"></head></html>"#;
+        let (url, manifest) = page_manifest(html, &base, None);
+        assert_eq!(manifest["name"], "My Site");
+        assert_eq!(manifest["description"], "Desc");
+        assert_eq!(manifest["start_url"], "https://example.com/page");
+        assert!(url.starts_with("data:application/manifest+json;base64,"));
+    }
+
+    #[test]
+    fn attr_requires_a_word_boundary() {
+        assert_eq!(
+            attr(r#"<link data-rel="x" rel="manifest">"#, "rel").as_deref(),
+            Some("manifest")
+        );
+        assert_eq!(attr(r#"<link href="/rel">"#, "rel"), None);
+    }
+
+    #[test]
+    fn find_manifest_handles_rel_tokens_and_entities() {
+        let base = Url::parse("https://example.com/page").unwrap();
+        let html = r#"
+            <link rel="stylesheet" href="a.css">
+            <link rel="alternate MANIFEST" href="app.json?a=1&amp;b=2">
+        "#;
+        assert_eq!(
+            find_manifest(html, &base)
+                .map(|url| url.to_string())
+                .as_deref(),
+            Some("https://example.com/app.json?a=1&b=2")
+        );
+    }
+
+    #[test]
+    fn fetch_image_rejects_unsupported_addresses() {
+        assert_eq!(
+            fetch_image("not a url"),
+            Err("Not a valid address".to_string())
+        );
+        assert_eq!(
+            fetch_image("ftp://example.com/icon.png"),
+            Err("Only http and https addresses work".to_string())
+        );
+    }
+
+    #[test]
+    fn page_icons_filters_media_and_keeps_declared_types() {
+        let base = Url::parse("https://example.com/page").unwrap();
+        let html = r#"
+            <link rel="icon" type="image/png" href="/ok.png" sizes="any 32x32 bad">
+            <link rel="icon" href="/skip.png" media="print">
+        "#;
+        let icons = page_icons(html, &base);
+        assert_eq!(icons.len(), 1);
+        assert_eq!(icons[0]["src"], "https://example.com/ok.png");
+        assert_eq!(icons[0]["type"], "image/png");
+        assert_eq!(icons[0]["sizes"], "any 32x32");
+    }
+
+    #[test]
+    fn page_manifest_uses_application_name_and_fallback() {
+        let base = Url::parse("https://example.com/page").unwrap();
+
+        let (_, manifest) = page_manifest(
+            r#"<meta name="application-name" content="App Name"><title>Title</title>"#,
+            &base,
+            None,
+        );
+        assert_eq!(manifest["name"], "App Name");
+
+        let (_, manifest) =
+            page_manifest("<p>no metadata</p>", &base, Some("Fallback".to_string()));
+        assert_eq!(manifest["name"], "Fallback");
+    }
+
+    #[test]
+    fn manifestless_install_builds_a_data_manifest() {
+        let (url, document) = manifestless_install("example.com", None).unwrap();
+        assert_eq!(document, "https://example.com/");
+        let manifest: Value = serde_json::from_str(&decode_data_manifest(&url).unwrap()).unwrap();
+        assert_eq!(manifest["start_url"], "https://example.com/");
+
+        let (url, _) =
+            manifestless_install("example.com", Some("https://example.com/start")).unwrap();
+        let manifest: Value = serde_json::from_str(&decode_data_manifest(&url).unwrap()).unwrap();
+        assert_eq!(manifest["start_url"], "https://example.com/start");
+    }
+
+    #[test]
+    fn address_parsing_adds_https_and_requires_a_host() {
+        assert_eq!(
+            parse_page("example.com").unwrap().as_str(),
+            "https://example.com/"
+        );
+        assert!(is_valid_address("example.com"));
+        assert!(is_valid_address("https://example.com/path"));
+        assert!(is_valid_address("localhost:8080"));
+        assert!(is_valid_address("app.localhost"));
+        assert!(is_valid_address("127.0.0.1:8080"));
+        assert!(is_valid_address("[::1]:8080"));
+        assert!(!is_valid_address(""));
+        assert!(!is_valid_address("example"));
+        assert!(!is_valid_address("not a website"));
+        assert!(!is_valid_address("ftp://example.com"));
+    }
 }

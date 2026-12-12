@@ -5,8 +5,8 @@ use crate::settings;
 use crate::settings::Settings;
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -41,6 +41,7 @@ fn path_row(
 
     let default: Rc<dyn Fn() -> PathBuf> = Rc::new(default);
     // Empty text or the default path means "no override"
+    #[rustfmt::skip]
     let commit: Rc<dyn Fn(&adw::EntryRow, &str)> = Rc::new({
         let default = Rc::clone(&default);
         move |row, text| {
@@ -124,20 +125,17 @@ fn native_install_row(
             let launcher = gtk::UriLauncher::new(
                 "https://github.com/filips123/PWAsForFirefox/releases/latest",
             );
-            launcher.launch(
-                parent.as_ref(),
-                gio::Cancellable::NONE,
-                move |result| {
-                    if let Err(error) = result {
-                        dialog.add_toast(adw::Toast::new(&format!(
-                            "Could not open the browser: {error}"
-                        )));
-                    }
-                },
-            );
+            launcher.launch(parent.as_ref(), gio::Cancellable::NONE, move |result| {
+                if let Err(error) = result {
+                    dialog.add_toast(adw::Toast::new(&format!(
+                        "Could not open the browser: {error}"
+                    )));
+                }
+            });
         }
     });
 
+    #[rustfmt::skip]
     let install = gtk::Button::builder()
         .label(if installed { "Reinstall / Update" } else { "Select RPM" })
         .valign(gtk::Align::Center)
@@ -214,7 +212,8 @@ fn native_install_row(
                         }
                         Err(_) => {
                             install.set_label(&previous_label);
-                            dialog.add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
+                            dialog
+                                .add_toast(adw::Toast::new("Installing FirefoxPWA Native failed"));
                         }
                     }
                     reload();
@@ -317,9 +316,7 @@ pub(super) fn build(shared: &Shared, runtime: &Runtime) -> Sources {
         .description("Where this app gets the firefoxpwa binaries.")
         .build();
 
-    let source_row = adw::ActionRow::builder()
-        .title("Binary source")
-        .build();
+    let source_row = adw::ActionRow::builder().title("Binary source").build();
     let update_source_subtitle = {
         let source_row = source_row.clone();
         Rc::new(move |s: &settings::Settings| {
@@ -391,18 +388,32 @@ pub(super) fn build(shared: &Shared, runtime: &Runtime) -> Sources {
             } else {
                 settings::BinarySource::System
             };
-            if source == settings::BinarySource::Managed && !is_flatpak && !managed_native_available() {
+            if source == settings::BinarySource::Managed
+                && !is_flatpak
+                && !managed_native_available()
+            {
                 // allow selecting, but warn
-                dialog.add_toast(adw::Toast::new("Managed binaries are not installed yet. Select an RPM to install them."));
+                dialog.add_toast(adw::Toast::new(
+                    "Managed binaries are not installed yet. Select an RPM to install them.",
+                ));
             }
             let mut s = settings::get();
             s.binary_source = source;
             settings::set(s);
             // refresh path row displays to show defaults for the active source
             let s = settings::get();
-            if s.data_dir.is_none() { data_row.set_text(&s.data_dir().to_string_lossy()); mark(&data_row, &s.data_dir()); }
-            if s.sys_dir.is_none() { sys_row.set_text(&s.sys_dir().to_string_lossy()); mark(&sys_row, &s.sys_dir()); }
-            if s.connector.is_none() { connector_row.set_text(&s.connector_path().to_string_lossy()); mark(&connector_row, &s.connector_path()); }
+            if s.data_dir.is_none() {
+                data_row.set_text(&s.data_dir().to_string_lossy());
+                mark(&data_row, &s.data_dir());
+            }
+            if s.sys_dir.is_none() {
+                sys_row.set_text(&s.sys_dir().to_string_lossy());
+                mark(&sys_row, &s.sys_dir());
+            }
+            if s.connector.is_none() {
+                connector_row.set_text(&s.connector_path().to_string_lossy());
+                mark(&connector_row, &s.connector_path());
+            }
             update_source_subtitle(&s);
             open_managed.set_visible(s.uses_managed());
             rpm_row.set_visible(s.uses_managed());
@@ -424,8 +435,5 @@ pub(super) fn build(shared: &Shared, runtime: &Runtime) -> Sources {
     locations.add(&connector_help);
     locations.add(&data_row);
     locations.add(&sys_row);
-    Sources {
-        sources,
-        locations,
-    }
+    Sources { sources, locations }
 }

@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
@@ -48,7 +48,10 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
 
     let response: Value = serde_json::from_slice(&buf).map_err(|e| e.to_string())?;
     if response["type"] == "Error" {
-        return Err(response["data"].as_str().unwrap_or("unknown error").to_string());
+        return Err(response["data"]
+            .as_str()
+            .unwrap_or("unknown error")
+            .to_string());
     }
     Ok(response)
 }
@@ -66,10 +69,7 @@ pub fn update_profile(
 }
 
 /// Returns the ULID of the newly created profile.
-pub fn create_profile(
-    name: Option<String>,
-    description: Option<String>,
-) -> Result<String, String> {
+pub fn create_profile(name: Option<String>, description: Option<String>) -> Result<String, String> {
     let response = call(
         "CreateProfile",
         json!({ "name": name, "description": description }),
@@ -129,9 +129,7 @@ pub fn update_all_sites(update_manifest: bool, update_icons: bool) -> Result<(),
         json!({ "update_manifest": update_manifest, "update_icons": update_icons }),
     )?;
     let settings = crate::settings::get();
-    if settings.uses_managed()
-        || crate::runtime::runtime() == crate::runtime::Runtime::Flatpak
-    {
+    if settings.uses_managed() || crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         // Re-registering rewrites the launchers, so restore the app's own
         // managed/Flatpak launch commands afterwards.
         for app in crate::profiles::load().1 {
@@ -243,7 +241,9 @@ pub fn uninstall_runtime() -> Result<(), String> {
 /// AppImage launchers change the environment for the bundled libraries.
 /// The connector launches Firefox, so it must not inherit those changes.
 fn clean_appimage_env(command: &mut Command) {
-    let Some(appdir) = std::env::var_os("APPDIR") else { return };
+    let Some(appdir) = std::env::var_os("APPDIR") else {
+        return;
+    };
     let appdir = appdir.to_string_lossy().to_string();
 
     for key in [

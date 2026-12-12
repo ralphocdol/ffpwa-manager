@@ -21,9 +21,7 @@ impl Sidebar {
 
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&adw::HeaderBar::new());
-        toolbar.set_content(Some(
-            &gtk::ScrolledWindow::builder().child(&list).build(),
-        ));
+        toolbar.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).build()));
 
         let sidebar = Self {
             page: toolbar,

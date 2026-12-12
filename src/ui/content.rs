@@ -348,7 +348,8 @@ impl Content {
             self.description.add_css_class("dim-label");
         } else {
             self.description.set_label(description);
-            self.description.set_attributes(None::<&gtk::pango::AttrList>);
+            self.description
+                .set_attributes(None::<&gtk::pango::AttrList>);
             self.description.remove_css_class("dim-label");
         }
     }
@@ -420,4 +421,34 @@ fn card(app: &App) -> gtk::Box {
     card.append(&icon);
     card.append(&text);
     card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        serde_json::from_value(serde_json::json!({
+            "ulid": "abc",
+            "profile": "p",
+            "config": {
+                "name": "Example App",
+                "document_url": "https://example.com",
+                "description": "An example",
+                "categories": ["News"],
+                "keywords": ["weather"]
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn matches_query_checks_all_searchable_fields() {
+        let app = app();
+        assert!(matches_query(&app, "example"));
+        assert!(matches_query(&app, "news"));
+        assert!(matches_query(&app, "weather"));
+        assert!(matches_query(&app, "an example"));
+        assert!(!matches_query(&app, "missing"));
+    }
 }

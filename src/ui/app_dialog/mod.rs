@@ -2,10 +2,10 @@ mod add;
 mod edit;
 mod icon;
 
+use adw::glib;
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
-use adw::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -13,11 +13,9 @@ use crate::profiles::App;
 use crate::ui::category_picker::TagPicker;
 use crate::ui::util::first_icon;
 
-use add::{wire_add, AddForm};
+use add::{AddForm, wire_add};
 use edit::wire_edit;
-use icon::{
-    wire_icon_embed_button, wire_icon_field, wire_icon_file_button, Preview, ICON_SIZE,
-};
+use icon::{ICON_SIZE, Preview, wire_icon_embed_button, wire_icon_field, wire_icon_file_button};
 
 fn opt(s: &str) -> Option<String> {
     let s = s.trim();
@@ -50,9 +48,7 @@ fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
 
 pub enum Target<'a> {
     Edit { app: &'a App, profile_name: &'a str },
-    Add {
-        profiles: Vec<(String, String)>,
-    },
+    Add { profiles: Vec<(String, String)> },
 }
 
 /// Fields shared by add and edit
@@ -76,6 +72,7 @@ impl Form {
         let saved_icon = app.map(|a| a.icon_url()).unwrap_or_default();
         let icon_is_data = saved_icon.starts_with("data:");
 
+        #[rustfmt::skip]
         let icon_row = entry(
             "Icon URL Override",
             if icon_is_data { "" } else { saved_icon.as_str() },
@@ -113,8 +110,8 @@ impl Form {
 
         let icon_file_btn = gtk::Button::builder()
             .icon_name(first_icon(&[
-              "image-x-generic-symbolic",
-              "document-new-symbolic",
+                "image-x-generic-symbolic",
+                "document-new-symbolic",
             ]))
             .tooltip_text("Use an embedded image")
             .valign(gtk::Align::Center)
@@ -122,6 +119,7 @@ impl Form {
             .build();
         icon_row.add_suffix(&icon_file_btn);
 
+        #[rustfmt::skip]
         let form = Self {
             name_row: entry(
                 if app.is_some() { "Name" } else { "Name (required)" },
@@ -317,7 +315,11 @@ pub fn present(
     toolbar.set_content(Some(&scroll));
 
     let dialog = adw::Dialog::builder()
-        .title(if edit_app.is_some() { "Edit Web App" } else { "New Web App" })
+        .title(if edit_app.is_some() {
+            "Edit Web App"
+        } else {
+            "New Web App"
+        })
         .content_width(860)
         .width_request(100)
         .height_request(100)
@@ -351,4 +353,27 @@ pub fn present(
     }
 
     dialog.present(Some(parent));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opt_trims_and_drops_empty_values() {
+        assert_eq!(opt("  hello ").as_deref(), Some("hello"));
+        assert_eq!(opt("   "), None);
+        assert_eq!(opt(""), None);
+    }
+
+    #[test]
+    fn custom_values_are_only_kept_when_they_differ() {
+        let manifest = vec!["news".to_string()];
+        assert_eq!(custom_or_none(vec![], &manifest), None);
+        assert_eq!(custom_or_none(manifest.clone(), &manifest), None);
+        assert_eq!(
+            custom_or_none(vec!["blog".to_string()], &manifest),
+            Some(vec!["blog".to_string()])
+        );
+    }
 }

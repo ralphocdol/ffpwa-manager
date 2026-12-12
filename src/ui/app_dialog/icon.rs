@@ -1,7 +1,7 @@
 use adw::gtk;
 use adw::prelude::*;
-use libadwaita as adw;
 use adw::{gio, glib};
+use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -96,7 +96,8 @@ impl Preview {
             }
         };
         show_name(&form.name_row.text());
-        form.name_row.connect_changed(move |row| show_name(&row.text()));
+        form.name_row
+            .connect_changed(move |row| show_name(&row.text()));
 
         match (app, address) {
             (Some(app), _) => subtitle.set_text(&app.url()),
@@ -145,8 +146,7 @@ impl Preview {
     }
 
     pub(super) fn set_default_from_bytes(&self, bytes: Option<&[u8]>) {
-        let texture =
-            bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&glib::Bytes::from(b)).ok());
+        let texture = bytes.and_then(|b| gtk::gdk::Texture::from_bytes(&glib::Bytes::from(b)).ok());
         *self.default_icon.borrow_mut() = match texture {
             Some(texture) => DefaultIcon::Texture(texture),
             None => DefaultIcon::Theme("applications-internet-symbolic".to_string()),
@@ -278,23 +278,23 @@ fn to_square_png(bytes: &[u8]) -> Option<Vec<u8>> {
     use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
 
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(bytes));
-    let scaled = Pixbuf::from_stream_at_scale(
-        &stream,
-        ICON_SIZE,
-        ICON_SIZE,
-        true,
-        gio::Cancellable::NONE,
-    )
-    .ok()?;
+    let scaled =
+        Pixbuf::from_stream_at_scale(&stream, ICON_SIZE, ICON_SIZE, true, gio::Cancellable::NONE)
+            .ok()?;
 
     // Always a full square, so a wide or tall image can't end up in a folder like 256x200
     let canvas = Pixbuf::new(Colorspace::Rgb, true, 8, ICON_SIZE, ICON_SIZE)?;
     canvas.fill(0x0000_0000);
 
     let (w, h) = (scaled.width(), scaled.height());
+    #[rustfmt::skip]
     scaled.copy_area(0, 0, w, h, &canvas, (ICON_SIZE - w) / 2, (ICON_SIZE - h) / 2);
 
-    Some(gtk::gdk::Texture::for_pixbuf(&canvas).save_to_png_bytes().to_vec())
+    Some(
+        gtk::gdk::Texture::for_pixbuf(&canvas)
+            .save_to_png_bytes()
+            .to_vec(),
+    )
 }
 
 /// FirefoxPWA only takes icons by URL, and a data: URL is how a local file gets there.
@@ -451,4 +451,66 @@ pub(super) fn wire_icon_embed_button(form: &Rc<Form>, banner: &adw::Banner) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_listed_square_sizes_are_accepted() {
+        assert!(is_listed_size(256, 256));
+        assert!(is_listed_size(512, 512));
+        assert!(!is_listed_size(256, 128));
+        assert!(!is_listed_size(100, 100));
+    }
+
+    #[test]
+    fn image_type_is_sniffed_from_the_bytes() {
+        assert_eq!(
+            sniff_image_type(&[0x89, b'P', b'N', b'G', 0x0D]),
+            Some("image/png")
+        );
+        assert_eq!(
+            sniff_image_type(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some("image/jpeg")
+        );
+        assert_eq!(sniff_image_type(b"GIF89a"), Some("image/gif"));
+        assert_eq!(sniff_image_type(b"RIFF1234WEBP0"), Some("image/webp"));
+        assert_eq!(sniff_image_type(&[0, 0, 1, 0, 0]), Some("image/x-icon"));
+        assert_eq!(
+            sniff_image_type(b"<svg xmlns=\"http://www.w3.org/2000/svg\">"),
+            Some("image/svg+xml")
+        );
+        assert_eq!(sniff_image_type(b"not an image"), None);
+    }
+
+    #[test]
+    fn data_urls_decode_base64_and_percent_encoding() {
+        assert_eq!(
+            decode_data_url("data:image/png;base64,aGVsbG8="),
+            Some(b"hello".to_vec())
+        );
+        assert_eq!(
+            decode_data_url("data:text/plain,hello%20world").as_deref(),
+            Some(&b"hello world"[..])
+        );
+        assert_eq!(decode_data_url("not a data url"), None);
+    }
+
+    #[test]
+    fn icon_data_url_rejects_unknown_formats() {
+        assert_eq!(
+            icon_data_url(b"not an image"),
+            Err("That doesn't look like a PNG, JPEG, GIF, WebP, ICO or SVG image")
+        );
+    }
+
+    #[test]
+    fn icon_data_url_keeps_svgs_as_is() {
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+        let url = icon_data_url(svg).unwrap();
+        assert!(url.starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(decode_data_url(&url).as_deref(), Some(&svg[..]));
+    }
 }

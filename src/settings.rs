@@ -1,7 +1,7 @@
+use crate::runtime::{Runtime, runtime};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
-use crate::runtime::{runtime, Runtime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum BinarySource {
@@ -57,7 +57,6 @@ pub fn managed_root() -> PathBuf {
     }
 }
 
-
 fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
@@ -78,7 +77,9 @@ impl Settings {
     /// In native Managed mode, defaults to an app-owned userdata directory to avoid conflicts
     /// with a system firefoxpwa installation.
     pub fn default_data_dir() -> PathBuf {
-        if crate::runtime::runtime() != Runtime::Flatpak && get().binary_source == BinarySource::Managed {
+        if crate::runtime::runtime() != Runtime::Flatpak
+            && get().binary_source == BinarySource::Managed
+        {
             return native_managed_root().join("userdata");
         }
         if let Some(value) = std::env::var_os("FFPWA_USERDATA") {
@@ -162,7 +163,9 @@ impl Settings {
     }
 
     pub fn connector_path(&self) -> PathBuf {
-        self.connector.clone().unwrap_or_else(Self::default_connector)
+        self.connector
+            .clone()
+            .unwrap_or_else(Self::default_connector)
     }
 
     pub fn text_scale_percent(&self) -> u32 {
@@ -219,4 +222,61 @@ pub fn set_native_update_check(checked_at: u64, latest_version: Option<String>) 
         eprintln!("cannot save settings: {e}");
     }
     *cell().write().unwrap() = new;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_scale_is_clamped() {
+        assert_eq!(Settings::default().text_scale_percent(), 100);
+        assert_eq!(
+            Settings {
+                text_scale: Some(10),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            50
+        );
+        assert_eq!(
+            Settings {
+                text_scale: Some(500),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            200
+        );
+        assert_eq!(
+            Settings {
+                text_scale: Some(125),
+                ..Default::default()
+            }
+            .text_scale_percent(),
+            125
+        );
+    }
+
+    #[test]
+    fn explicit_paths_override_defaults() {
+        let settings = Settings {
+            data_dir: Some(PathBuf::from("/tmp/data")),
+            sys_dir: Some(PathBuf::from("/tmp/sys")),
+            connector: Some(PathBuf::from("/tmp/connector")),
+            ..Default::default()
+        };
+        assert_eq!(settings.data_dir(), PathBuf::from("/tmp/data"));
+        assert_eq!(settings.data_dir_override(), Some(Path::new("/tmp/data")));
+        assert_eq!(settings.sys_dir(), PathBuf::from("/tmp/sys"));
+        assert_eq!(settings.sys_dir_override(), Some(Path::new("/tmp/sys")));
+        assert_eq!(
+            settings.config_file(),
+            PathBuf::from("/tmp/data/config.json")
+        );
+        assert_eq!(settings.connector_path(), PathBuf::from("/tmp/connector"));
+
+        let defaults = Settings::default();
+        assert_eq!(defaults.data_dir_override(), None);
+        assert_eq!(defaults.sys_dir_override(), None);
+    }
 }
