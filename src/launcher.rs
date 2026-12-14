@@ -169,18 +169,15 @@ fn rewrite_launcher_flatpak(ulid: &str) -> Result<(), String> {
 }
 
 pub fn remove_launcher(ulid: &str) -> Result<(), String> {
-    let file = format!("FFPWA-{ulid}.desktop");
-    let namespaced = format!("{WMCLASS_PREFIX}{file}");
+    let namespaced = format!("{WMCLASS_PREFIX}FFPWA-{ulid}.desktop");
 
     for dir in [
         xdg("XDG_DATA_HOME", ".local/share").join("applications"),
         xdg("XDG_CONFIG_HOME", ".config").join("autostart"),
     ] {
-        for name in [&file, &namespaced] {
-            let path = dir.join(name);
-            if path.exists() {
-                fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            }
+        let path = dir.join(&namespaced);
+        if path.exists() {
+            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     Ok(())
