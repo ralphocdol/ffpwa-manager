@@ -1,6 +1,7 @@
 use super::Shared;
 use super::info_row;
 use crate::connector;
+use crate::native;
 use crate::settings;
 use adw::gtk;
 use adw::prelude::*;
@@ -8,6 +9,13 @@ use adw::{gio, glib};
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+fn checked_time(seconds: u64) -> String {
+    glib::DateTime::from_unix_local(seconds as i64)
+        .and_then(|datetime| datetime.format("%Y-%m-%d %H:%M"))
+        .map(|text| text.to_string())
+        .unwrap_or_else(|_| "recently".to_string())
+}
 
 #[rustfmt::skip]
 static RUNTIME_OPTIONS: [(&str, &str, &str); 4] = [
@@ -34,12 +42,137 @@ pub(super) fn build(shared: &Shared) -> Runtime {
         .build();
     let option_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
     let generation = Rc::new(Cell::new(0u32));
+    let installed_version: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let checking = Rc::new(Cell::new(false));
     // Filled in after the connector rows are built. reload() then reports
     // whether the configured connector actually works, not just exists.
     let connector_ui = shared.connector_ui.clone();
 
     // Versions / runtime
     let native_row = info_row("Version", "Loading…");
+    let native_status = gtk::Label::builder()
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    native_status.add_css_class("dim-label");
+    native_row.add_suffix(&native_status);
+    let native_check = gtk::Button::builder()
+        .label("Check for updates")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Check the latest FirefoxPWA release")
+        .sensitive(false)
+        .build();
+    native_row.add_suffix(&native_check);
+
+    let refresh_native_check: Rc<dyn Fn()> = Rc::new({
+        let native_status = native_status.clone();
+        let native_check = native_check.clone();
+        let installed_version = Rc::clone(&installed_version);
+        let checking = Rc::clone(&checking);
+        move || {
+            let settings = settings::get();
+            let remaining = native::update_check_remaining(settings.native_checked_at);
+            let current = installed_version.borrow().clone();
+
+            native_check.set_sensitive(current.is_some() && remaining.is_zero() && !checking.get());
+            if checking.get() {
+                native_check.set_tooltip_text(Some("Checking for updates…"));
+            } else if let Some(checked_at) = settings.native_checked_at {
+                let checked = checked_time(checked_at);
+                let tooltip = if remaining.is_zero() {
+                    format!("Last checked {checked}")
+                } else {
+                    let minutes = remaining.as_secs().div_ceil(60);
+                    format!("Last checked {checked}. Check again in {minutes} min.")
+                };
+                native_check.set_tooltip_text(Some(&tooltip));
+            } else {
+                native_check.set_tooltip_text(Some("Check the latest FirefoxPWA release"));
+            }
+
+            let Some(current) = current else {
+                native_status.set_visible(false);
+                return;
+            };
+            if checking.get() {
+                native_status.set_label("Checking…");
+                native_status.set_visible(true);
+            } else if let Some(latest) = settings.native_latest_version.as_deref() {
+                let status = if native::is_newer_version(latest, &current) {
+                    format!("{latest} available")
+                } else {
+                    "Up to date".to_string()
+                };
+                native_status.set_label(&status);
+                native_status.set_visible(true);
+            } else {
+                native_status.set_visible(false);
+            }
+        }
+    });
+
+    let refresh_and_schedule: Rc<dyn Fn()> = Rc::new({
+        let refresh = Rc::clone(&refresh_native_check);
+        move || {
+            refresh();
+            let remaining = native::update_check_remaining(settings::get().native_checked_at);
+            if !remaining.is_zero() {
+                let refresh = Rc::clone(&refresh);
+                glib::timeout_add_local_once(remaining, move || refresh());
+            }
+        }
+    });
+
+    native_check.connect_clicked({
+        let dialog = shared.dialog.clone();
+        let native_status = native_status.clone();
+        let native_check = native_check.clone();
+        let installed_version = Rc::clone(&installed_version);
+        let generation = Rc::clone(&generation);
+        let checking = Rc::clone(&checking);
+        let refresh_and_schedule = Rc::clone(&refresh_and_schedule);
+        move |_| {
+            if installed_version.borrow().is_none() {
+                return;
+            }
+            let id = generation.get();
+            checking.set(true);
+            native_check.set_sensitive(false);
+            native_status.set_label("Checking…");
+            native_status.set_tooltip_text(None);
+            native_status.set_visible(true);
+
+            glib::spawn_future_local({
+                let dialog = dialog.clone();
+                let generation = Rc::clone(&generation);
+                let checking = Rc::clone(&checking);
+                let refresh_and_schedule = Rc::clone(&refresh_and_schedule);
+                async move {
+                    let result = gio::spawn_blocking(native::latest_upstream_version).await;
+                    checking.set(false);
+                    let latest = match &result {
+                        Ok(Ok(latest)) => Some(latest.clone()),
+                        _ => None,
+                    };
+                    settings::set_native_update_check(native::unix_now(), latest);
+                    if generation.get() == id {
+                        match result {
+                            Ok(Ok(_)) => {}
+                            Ok(Err(error)) => {
+                                dialog.add_toast(adw::Toast::new(&format!(
+                                    "Could not check for updates: {error}"
+                                )));
+                            }
+                            Err(_) => {
+                                dialog.add_toast(adw::Toast::new("Could not check for updates"));
+                            }
+                        }
+                    }
+                    refresh_and_schedule();
+                }
+            });
+        }
+    });
     let runtime_row = info_row("Firefox runtime", "Loading…");
     let runtime_open = gtk::Button::builder()
         .icon_name("folder-open-symbolic")
@@ -87,6 +220,9 @@ pub(super) fn build(shared: &Shared) -> Runtime {
     // (Re)loads versions and options from the connector
     let reload: Rc<dyn Fn()> = Rc::new({
         let native_row = native_row.clone();
+        let native_status = native_status.clone();
+        let native_check = native_check.clone();
+        let installed_version = Rc::clone(&installed_version);
         let runtime_row = runtime_row.clone();
         let runtime_button = runtime_button.clone();
         let runtime_link_button = runtime_link_button.clone();
@@ -98,12 +234,17 @@ pub(super) fn build(shared: &Shared) -> Runtime {
         let scope_warning = shared.scope_warning.clone();
         let dialog = shared.dialog.clone();
         let linked_runtime = Rc::clone(&linked_runtime);
+        let refresh_and_schedule = Rc::clone(&refresh_and_schedule);
         move || {
             scope_warning.set_revealed(settings::get().has_dir_env_mismatch());
             let id = generation.get() + 1;
             generation.set(id);
 
             native_row.set_subtitle("Loading…");
+            native_status.set_visible(false);
+            *installed_version.borrow_mut() = None;
+            native_check.set_sensitive(false);
+            native_check.set_tooltip_text(Some("Check the latest FirefoxPWA release"));
             runtime_row.set_subtitle("Loading…");
             runtime_button.set_sensitive(false);
             runtime_link_button.set_sensitive(false);
@@ -118,6 +259,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
             // Versions
             glib::spawn_future_local({
                 let native_row = native_row.clone();
+                let installed_version = Rc::clone(&installed_version);
                 let runtime_row = runtime_row.clone();
                 let runtime_button = runtime_button.clone();
                 let runtime_link_button = runtime_link_button.clone();
@@ -125,6 +267,7 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                 let generation = Rc::clone(&generation);
                 let connector_ui = Rc::clone(&connector_ui);
                 let linked_runtime = Rc::clone(&linked_runtime);
+                let refresh_and_schedule = Rc::clone(&refresh_and_schedule);
                 async move {
                     let result = gio::spawn_blocking(connector::system_versions).await;
                     if generation.get() != id {
@@ -136,8 +279,9 @@ pub(super) fn build(shared: &Shared) -> Runtime {
                                 row.remove_css_class("error");
                                 help.set_visible(false);
                             }
-                            native_row
-                                .set_subtitle(&native.unwrap_or_else(|| "Unknown".to_string()));
+                            native_row.set_subtitle(native.as_deref().unwrap_or("Unknown"));
+                            *installed_version.borrow_mut() = native.clone();
+                            refresh_and_schedule();
                             let installed = runtime.is_some();
                             let is_flatpak =
                                 crate::runtime::runtime() == crate::runtime::Runtime::Flatpak;

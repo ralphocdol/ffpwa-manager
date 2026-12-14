@@ -5,8 +5,12 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::settings;
+
+const RELEASES_API: &str = "https://api.github.com/repos/filips123/PWAsForFirefox/releases/latest";
+const UPDATE_CHECK_TTL: Duration = Duration::from_secs(10 * 60);
 
 /// Version of the native program that was installed.
 pub struct Installed {
@@ -57,6 +61,76 @@ pub fn install_from_rpm(rpm_path: &Path) -> Result<Installed, String> {
     result?;
     crate::launcher::sync_managed_launcher_env()?;
     Ok(Installed { version })
+}
+
+/// Fetches the latest upstream FirefoxPWA release version from GitHub.
+pub fn latest_upstream_version() -> Result<String, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(RELEASES_API)
+        .header("User-Agent", "ffpwa-manager")
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|error| error.to_string())?;
+    let body = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|error| error.to_string())?;
+    let value: serde_json::Value =
+        serde_json::from_str(&body).map_err(|error| error.to_string())?;
+    value["tag_name"]
+        .as_str()
+        .map(|tag| tag.trim_start_matches('v').to_string())
+        .filter(|version| !version.is_empty())
+        .ok_or_else(|| "no release version in response".to_string())
+}
+
+/// Current Unix timestamp in seconds.
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// Time left before another manual update check is allowed.
+pub fn update_check_remaining(checked_at: Option<u64>) -> Duration {
+    let Some(checked_at) = checked_at else {
+        return Duration::ZERO;
+    };
+    let elapsed = unix_now().saturating_sub(checked_at);
+    UPDATE_CHECK_TTL.saturating_sub(Duration::from_secs(elapsed))
+}
+
+/// Compares dotted release versions, ignoring a leading `v`.
+pub fn is_newer_version(latest: &str, installed: &str) -> bool {
+    fn parts(version: &str) -> Vec<u64> {
+        version
+            .trim()
+            .trim_start_matches('v')
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|part| !part.is_empty())
+            .filter_map(|part| part.parse().ok())
+            .collect()
+    }
+
+    let latest = parts(latest);
+    let installed = parts(installed);
+    if latest.is_empty() || installed.is_empty() {
+        return false;
+    }
+
+    for index in 0..latest.len().max(installed.len()) {
+        let next = latest.get(index).copied().unwrap_or(0);
+        let current = installed.get(index).copied().unwrap_or(0);
+        if next != current {
+            return next > current;
+        }
+    }
+    false
 }
 
 fn extract_into(
