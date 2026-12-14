@@ -25,6 +25,13 @@ fn is_cli(args: &[OsString]) -> bool {
         .is_some_and(|arg| VERBS.contains(&arg))
 }
 
+fn site_launch_id(args: &[OsString]) -> Option<&str> {
+    if args.first()?.to_str()? != "site" || args.get(1)?.to_str()? != "launch" {
+        return None;
+    }
+    args.get(2)?.to_str()
+}
+
 /// Runs firefoxpwa when the AppImage was started with a CLI command.
 ///
 /// Returns only for GUI launches. A forwarded command stays alive for as long as
@@ -33,6 +40,12 @@ pub fn run() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if !is_cli(&args) {
         return;
+    }
+
+    if let Some(ulid) = site_launch_id(&args)
+        && let Err(error) = crate::launcher::apply_appmanager_identity(Some(ulid))
+    {
+        eprintln!("could not set up the web app window identity: {error}");
     }
 
     let settings = crate::settings::get();
@@ -132,6 +145,16 @@ mod tests {
         assert!(is_cli(&args(&["site", "launch", "abc"])));
         assert!(is_cli(&args(&["profile", "list"])));
         assert!(is_cli(&args(&["runtime", "install"])));
+    }
+
+    #[test]
+    fn finds_site_launch_ids() {
+        assert_eq!(
+            site_launch_id(&args(&["site", "launch", "abc", "--protocol", "%u"])),
+            Some("abc")
+        );
+        assert_eq!(site_launch_id(&args(&["site", "list"])), None);
+        assert_eq!(site_launch_id(&args(&["profile", "list"])), None);
     }
 
     #[test]

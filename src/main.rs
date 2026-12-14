@@ -29,6 +29,13 @@ fn main() -> glib::ExitCode {
     // before GTK or the application singleton takes over the arguments.
     cli::run();
 
+    // AppManager's sandbox can only tag the whole sandbox with one Wayland
+    // identity. Namespace each web app under it so the compositor keeps their
+    // own icon and grouping.
+    if let Err(error) = launcher::apply_appmanager_identity(None) {
+        eprintln!("could not set up the web app window identity: {error}");
+    }
+
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
