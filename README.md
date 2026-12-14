@@ -43,9 +43,16 @@
 
 ## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
 - Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
-- Web apps you open from your system app launcher runs outside the AppManager sandbox.
+- Web apps you open from your system app launcher run outside the AppManager sandbox unless you configure a sandbox launcher command.
+- To sandbox web apps launched from your system app launcher, set **Preferences → Web Apps → Launcher command** to the command that starts this AppImage inside your sandbox, ending with `--`. For AppManager:
+
+  ```text
+  /path/to/AppManager sandbox-run --id=<id> "--target=/path/to/FFPWA Manager" --
+  ```
+
+  The AppImage forwards `site launch ...` to firefoxpwa, so the web app runs in the sandbox. This is a desktop entry `Exec` prefix, not a shell command: use double quotes (not single quotes) around paths with spaces. **Use this AppImage** inserts the AppImage path for you. The AppImage must be built with this passthrough support, and moving or renaming it requires updating the command. Configure it from inside the sandboxed manager, since settings live in the sandbox home.
 - May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch.
+- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch. The sandbox must also be able to see `~/.local/share/applications` if you want the `FFPWA-*.desktop` files to appear on the host.
 
 ## Downloads
 

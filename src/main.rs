@@ -1,3 +1,4 @@
+mod cli;
 mod connector;
 mod detect;
 mod launcher;
@@ -24,6 +25,10 @@ enum SetupState {
 }
 
 fn main() -> glib::ExitCode {
+    // Web app launchers can point at this AppImage; forward firefoxpwa commands
+    // before GTK or the application singleton takes over the arguments.
+    cli::run();
+
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();

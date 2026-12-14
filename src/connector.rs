@@ -111,7 +111,7 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
         }),
     )?;
     let settings = crate::settings::get();
-    if settings.uses_managed() {
+    if settings.rewrites_launchers() {
         crate::launcher::rewrite_launcher(&u.id)?;
     }
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
@@ -127,9 +127,11 @@ pub fn update_all_sites(update_manifest: bool, update_icons: bool) -> Result<(),
         json!({ "update_manifest": update_manifest, "update_icons": update_icons }),
     )?;
     let settings = crate::settings::get();
-    if settings.uses_managed() || crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    if settings.rewrites_launchers()
+        || crate::runtime::runtime() == crate::runtime::Runtime::Flatpak
+    {
         // Re-registering rewrites the launchers, so restore the app's own
-        // managed/Flatpak launch commands afterwards.
+        // managed/custom/Flatpak launch commands afterwards.
         for app in crate::profiles::load().1 {
             crate::launcher::rewrite_launcher(&app.ulid)?;
         }
@@ -151,7 +153,7 @@ pub fn patch_all_profiles(patch_runtime: bool, patch_profiles: bool) -> Result<(
 
 pub fn uninstall_site(id: &str) -> Result<(), String> {
     call("UninstallSite", json!({ "id": id }))?;
-    if crate::settings::get().uses_managed() {
+    if crate::settings::get().rewrites_launchers() {
         crate::launcher::remove_launcher(id)?;
     }
     Ok(())
@@ -194,7 +196,7 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
         .map(str::to_string)
         .ok_or_else(|| "firefoxpwa: no web app id in response".to_string())?;
     let settings = crate::settings::get();
-    if settings.uses_managed() {
+    if settings.rewrites_launchers() {
         crate::launcher::rewrite_launcher(&id)?;
     }
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
@@ -238,7 +240,7 @@ pub fn uninstall_runtime() -> Result<(), String> {
 
 /// AppImage launchers change the environment for the bundled libraries.
 /// The connector launches Firefox, so it must not inherit those changes.
-fn clean_appimage_env(command: &mut Command) {
+pub(crate) fn clean_appimage_env(command: &mut Command) {
     let Some(appdir) = std::env::var_os("APPDIR") else {
         return;
     };
@@ -285,6 +287,13 @@ pub fn remove_profile(id: &str) -> Result<(), String> {
 }
 
 pub fn launch_site(id: &str) -> Result<(), String> {
+    // A launcher command may sandbox the app. Going through the desktop entry
+    // from here would nest a second sandbox, so launch it in this sandbox instead.
+    if crate::settings::get().launch_command().is_some() {
+        call("LaunchSite", json!({ "id": id }))?;
+        return Ok(());
+    }
+
     // Launch through the desktop entry so the desktop environment can match the
     // app (icon/app_id) and the web app is not tied to this process's lifetime.
     let desktop_id = format!("FFPWA-{id}.desktop");

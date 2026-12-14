@@ -22,6 +22,9 @@ pub struct Settings {
     pub sys_dir: Option<PathBuf>,
     /// firefoxpwa-connector executable. None = default location.
     pub connector: Option<PathBuf>,
+    /// Desktop Exec prefix used to launch web apps. None = the runtime default
+    /// (run-firefoxpwa for Managed, untouched launchers for System).
+    pub launch_command: Option<String>,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
     /// Unix timestamp of the last FirefoxPWA native update check.
@@ -100,8 +103,25 @@ impl Settings {
         managed_root().join("bin").join("run-firefoxpwa")
     }
 
+    pub fn managed_firefoxpwa(&self) -> PathBuf {
+        managed_root().join("bin").join("firefoxpwa")
+    }
+
     pub fn managed_launcher_env_file(&self) -> PathBuf {
         managed_root().join("launcher-env")
+    }
+
+    /// Custom web app launcher command, without surrounding whitespace.
+    pub fn launch_command(&self) -> Option<&str> {
+        self.launch_command
+            .as_deref()
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+    }
+
+    /// Whether installed web app launchers need to be rewritten.
+    pub fn rewrites_launchers(&self) -> bool {
+        self.uses_managed() || self.launch_command().is_some()
     }
 
     pub fn default_connector() -> PathBuf {
@@ -255,6 +275,22 @@ mod tests {
             .text_scale_percent(),
             125
         );
+    }
+
+    #[test]
+    fn launch_command_is_trimmed_and_empty_is_none() {
+        let empty = Settings {
+            launch_command: Some("   ".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(empty.launch_command(), None);
+
+        let custom = Settings {
+            launch_command: Some(" /path/launcher --flag ".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(custom.launch_command(), Some("/path/launcher --flag"));
+        assert!(custom.rewrites_launchers());
     }
 
     #[test]

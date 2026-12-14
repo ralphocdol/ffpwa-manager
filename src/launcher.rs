@@ -61,14 +61,59 @@ pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         return rewrite_launcher_flatpak(ulid);
     }
+    if let Some(command) = settings.launch_command() {
+        return rewrite_launcher_managed(ulid, command);
+    }
     if settings.uses_managed() {
         sync_managed_launcher_env()?;
-        return rewrite_launcher_managed(ulid, &settings.managed_launcher());
+        let launcher = settings.managed_launcher();
+        return rewrite_launcher_managed(ulid, &launcher.to_string_lossy());
     }
     Ok(())
 }
 
-fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &Path) -> Result<(), String> {
+/// The binary firefoxpwa's own launchers use on this system.
+fn system_launcher_command() -> String {
+    env::var_os("PATH")
+        .and_then(|path| {
+            env::split_paths(&path)
+                .map(|dir| dir.join("firefoxpwa"))
+                .find(|candidate| candidate.is_file())
+        })
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "firefoxpwa".to_string())
+}
+
+/// Re-applies the configured launcher command to every installed web app.
+pub fn apply_launcher_preference() -> Result<(), String> {
+    let settings = crate::settings::get();
+    // System mode with no custom command must undo a previously applied one.
+    let restore = settings.launch_command().is_none() && !settings.uses_managed();
+    let command = restore.then(system_launcher_command);
+
+    for app in crate::profiles::load().1 {
+        match &command {
+            Some(command) => rewrite_launcher_managed(&app.ulid, command)?,
+            None => rewrite_launcher(&app.ulid)?,
+        }
+    }
+    Ok(())
+}
+
+/// Quotes a value for the Exec key of a desktop entry.
+pub fn exec_quote(value: &str) -> String {
+    format!(
+        "\"{}\"",
+        value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('`', "\\`")
+            .replace('$', "\\$")
+            .replace('%', "%%")
+    )
+}
+
+fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &str) -> Result<(), String> {
     let file = format!("FFPWA-{ulid}.desktop");
     let applications = xdg("XDG_DATA_HOME", ".local/share").join("applications");
     let launcher = applications.join(&file);
@@ -195,7 +240,7 @@ fn patch_flatpak(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn patch_managed(path: &Path, launcher_cmd: &Path) -> Result<(), String> {
+fn patch_managed(path: &Path, launcher_cmd: &str) -> Result<(), String> {
     let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let new = old
         .lines()
@@ -223,11 +268,10 @@ fn fix_flatpak_line(line: &str) -> String {
     line.to_string()
 }
 
-fn fix_managed_line(line: &str, launcher_cmd: &Path) -> String {
+fn fix_managed_line(line: &str, launcher_cmd: &str) -> String {
     if let Some(rest) = line.strip_prefix("Exec=") {
         if let Some((_, args)) = rest.split_once(" site launch ") {
-            let cmd = launcher_cmd.to_string_lossy();
-            return format!("Exec={cmd} site launch {args}");
+            return format!("Exec={launcher_cmd} site launch {args}");
         }
     }
     line.to_string()
@@ -277,7 +321,7 @@ mod tests {
 
     #[test]
     fn managed_lines_use_the_wrapper() {
-        let cmd = Path::new("/home/user/.local/share/ffpwa-manager/firefoxpwa/bin/run-firefoxpwa");
+        let cmd = "/home/user/.local/share/ffpwa-manager/firefoxpwa/bin/run-firefoxpwa";
         assert_eq!(
             fix_managed_line("Exec=/usr/bin/firefoxpwa site launch abc", cmd),
             "Exec=/home/user/.local/share/ffpwa-manager/firefoxpwa/bin/run-firefoxpwa site launch abc"
@@ -287,6 +331,24 @@ mod tests {
             "Exec=/usr/bin/firefoxpwa"
         );
         assert_eq!(fix_managed_line("Icon=abc", cmd), "Icon=abc");
+    }
+
+    #[test]
+    fn managed_lines_accept_a_custom_launcher() {
+        let cmd = "/opt/AppManager sandbox-run --id=abc \"--target=/opt/FFPWA Manager\" --";
+        assert_eq!(
+            fix_managed_line(
+                "Exec=/usr/bin/firefoxpwa site launch abc --protocol %u",
+                cmd
+            ),
+            format!("Exec={cmd} site launch abc --protocol %u")
+        );
+    }
+
+    #[test]
+    fn exec_values_are_quoted_for_desktop_entries() {
+        assert_eq!(exec_quote("/opt/FFPWA Manager"), "\"/opt/FFPWA Manager\"");
+        assert_eq!(exec_quote("a\"b`c$d\\e%f"), "\"a\\\"b\\`c\\$d\\\\e%%f\"");
     }
 
     #[test]
