@@ -42,10 +42,10 @@
 - Use a system-installed FirefoxPWA runtime, or let the app manage one for you
 
 ## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
-- Web apps you open from your system app launcher run outside the AppManager sandbox.
+- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
+- Web apps you open from your system app launcher runs outside the AppManager sandbox.
 - May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
 - With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch.
-- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
 
 ## Downloads
 
