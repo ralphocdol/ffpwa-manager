@@ -12,6 +12,42 @@ pub enum BinarySource {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct LauncherPresetEntry {
+    pub launcher_command: Option<String>,
+    pub selected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LauncherPresets {
+    pub none: LauncherPresetEntry,
+    pub appmanager: LauncherPresetEntry,
+    pub custom: LauncherPresetEntry,
+}
+
+impl Default for LauncherPresets {
+    fn default() -> Self {
+        Self {
+            none: LauncherPresetEntry::default(),
+            appmanager: LauncherPresetEntry {
+                app_id: Some("io.appmanager.sandboxed.FFPWA_Manager".to_string()),
+                ..Default::default()
+            },
+            custom: LauncherPresetEntry::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     /// Which firefoxpwa binaries to use. System uses the host installation; Managed uses
     /// binaries extracted by this app into an app-owned directory.
@@ -22,20 +58,8 @@ pub struct Settings {
     pub sys_dir: Option<PathBuf>,
     /// firefoxpwa-connector executable. None = default location.
     pub connector: Option<PathBuf>,
-    /// Desktop Exec prefix used to launch web apps. None = the runtime default
-    /// (run-firefoxpwa for Managed, untouched launchers for System).
-    pub launch_command: Option<String>,
-    /// How the sandbox app ID is determined.
-    /// "none" = no override, "appmanager" and "custom" = use sandbox_app_id as-is.
-    pub sandbox_preset: Option<String>,
-    /// Value for the selected sandbox preset (custom app ID, or the full app ID for "appmanager").
-    pub sandbox_app_id: Option<String>,
-    /// Executable for the AppManager sandbox launcher command.
-    pub sandbox_exec: Option<String>,
-    /// Sandbox run ID for the AppManager sandbox launcher command.
-    pub sandbox_run_id: Option<String>,
-    /// Target path for the AppManager sandbox launcher command.
-    pub sandbox_target: Option<String>,
+    /// Per-preset launcher commands and inputs, keyed by preset name.
+    pub launcher: LauncherPresets,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
     /// Unix timestamp of the last FirefoxPWA native update check.
@@ -122,45 +146,55 @@ impl Settings {
         managed_root().join("launcher-env")
     }
 
-    /// Custom web app launcher command, without surrounding whitespace.
+    /// The selected preset, defaulting to "none".
+    pub fn selected_preset(&self) -> &str {
+        for (name, entry) in [
+            ("none", &self.launcher.none),
+            ("appmanager", &self.launcher.appmanager),
+            ("custom", &self.launcher.custom),
+        ] {
+            if entry.selected {
+                return name;
+            }
+        }
+        "none"
+    }
+
+    pub fn sandbox_preset(&self) -> &str {
+        self.selected_preset()
+    }
+
+    /// Custom web app launcher command for the selected preset, without surrounding whitespace.
     pub fn launch_command(&self) -> Option<&str> {
-        self.launch_command
+        self.launcher_command(self.selected_preset())
+    }
+
+    /// Custom web app launcher command for the given preset, without surrounding whitespace.
+    pub fn launcher_command(&self, preset: &str) -> Option<&str> {
+        let entry = match preset {
+            "none" => &self.launcher.none,
+            "appmanager" => &self.launcher.appmanager,
+            "custom" => &self.launcher.custom,
+            _ => return None,
+        };
+        entry
+            .launcher_command
             .as_deref()
             .map(str::trim)
             .filter(|command| !command.is_empty())
     }
 
-    pub fn sandbox_preset(&self) -> &str {
-        self.sandbox_preset.as_deref().unwrap_or("none")
-    }
-
     /// The configured sandbox ID value, without surrounding whitespace.
     pub fn sandbox_app_id(&self) -> Option<&str> {
-        self.sandbox_app_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-    }
-
-    /// The configured sandbox Executable, without surrounding whitespace.
-    pub fn sandbox_exec(&self) -> Option<&str> {
-        self.sandbox_exec
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-    }
-
-    /// The configured sandbox run ID, without surrounding whitespace.
-    pub fn sandbox_run_id(&self) -> Option<&str> {
-        self.sandbox_run_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-    }
-
-    /// The configured sandbox Target, without surrounding whitespace.
-    pub fn sandbox_target(&self) -> Option<&str> {
-        self.sandbox_target
+        let preset = self.selected_preset();
+        let entry = match preset {
+            "none" => &self.launcher.none,
+            "appmanager" => &self.launcher.appmanager,
+            "custom" => &self.launcher.custom,
+            _ => return None,
+        };
+        entry
+            .app_id
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -244,10 +278,14 @@ impl Settings {
     }
 
     fn load() -> Self {
-        std::fs::read_to_string(settings_file())
+        let mut s: Self = std::fs::read_to_string(settings_file())
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if s.launcher.appmanager.app_id.as_deref().unwrap_or("").is_empty() {
+            s.launcher.appmanager.app_id = Some("io.appmanager.sandboxed.FFPWA_Manager".to_string());
+        }
+        s
     }
 
     fn save(&self) -> std::io::Result<()> {
@@ -325,15 +363,29 @@ mod tests {
     }
 
     #[test]
-    fn launch_command_is_trimmed_and_empty_is_none() {
+    fn launcher_command_is_trimmed_and_empty_is_none() {
         let empty = Settings {
-            launch_command: Some("   ".to_string()),
+            launcher: LauncherPresets {
+                none: LauncherPresetEntry {
+                    launcher_command: Some("   ".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(empty.launch_command(), None);
 
         let custom = Settings {
-            launch_command: Some(" /path/launcher --flag ".to_string()),
+            launcher: LauncherPresets {
+                custom: LauncherPresetEntry {
+                    launcher_command: Some(" /path/launcher --flag ".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(custom.launch_command(), Some("/path/launcher --flag"));

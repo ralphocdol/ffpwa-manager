@@ -86,18 +86,16 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     let row = adw::EntryRow::builder()
         .title("Launcher command")
         .build();
-    let row_text = settings::get()
-        .launch_command()
-        .map(|command| command.to_string())
-        .filter(|command| !command.trim().is_empty())
-        .unwrap_or_else(|| {
-            std::env::var_os("APPIMAGE")
-                .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
-                .unwrap_or_default()
-        });
     let default_text = std::env::var_os("APPIMAGE")
         .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
         .unwrap_or_default();
+    let s0 = settings::get();
+    let preset_name = s0.selected_preset();
+    let row_text = s0
+        .launcher_command(preset_name)
+        .map(|command| command.to_string())
+        .filter(|command| !command.trim().is_empty())
+        .unwrap_or_else(|| default_text.clone());
     row.set_text(&row_text);
     row.set_editable(false);
     row.set_tooltip_text(Some(
@@ -145,16 +143,22 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .show_apply_button(true)
         .build();
 
-    let preset_index = match settings::get().sandbox_preset() {
+    let preset_index = match preset_name {
         "appmanager" => 1u32,
         "custom" => 2u32,
         _ => 0u32,
     };
     sandbox_preset.set_selected(preset_index);
-    sandbox_value.set_text(settings::get().sandbox_app_id().unwrap_or(""));
-    sandbox_exec.set_text(settings::get().sandbox_exec().unwrap_or(""));
-    sandbox_run_id.set_text(settings::get().sandbox_run_id().unwrap_or(""));
-    sandbox_target.set_text(settings::get().sandbox_target().unwrap_or(""));
+    let entry = match preset_name {
+        "appmanager" => &s0.launcher.appmanager,
+        "custom" => &s0.launcher.custom,
+        _ => &s0.launcher.none,
+    };
+    sandbox_value.set_text(entry.app_id.as_deref().unwrap_or(""));
+    sandbox_exec.set_text(s0.launcher.appmanager.exec.as_deref().unwrap_or(""));
+    sandbox_run_id.set_text(s0.launcher.appmanager.run_id.as_deref().unwrap_or(""));
+    sandbox_target.set_text(s0.launcher.appmanager.target.as_deref().unwrap_or(""));
+    update_sandbox_value_row(&sandbox_value, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
     refresh_launcher_command(&row, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target);
 
     fn update_sandbox_value_row(
@@ -226,28 +230,48 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
             row.set_text(&cmd);
         }
         let mut s = settings::get();
-        if s.launch_command.as_deref() != Some(cmd.as_str()) {
-            s.launch_command = Some(cmd);
+        if s.launcher.appmanager.launcher_command.as_deref() != Some(cmd.as_str()) {
+            s.launcher.appmanager.launcher_command = Some(cmd);
             settings::set(s);
         }
     }
 
     fn save_sandbox_inputs(exec: &adw::EntryRow, id_row: &adw::EntryRow, target_row: &adw::EntryRow) {
         let mut s = settings::get();
-        s.sandbox_exec = (!exec.text().trim().is_empty()).then_some(exec.text().trim().to_string());
-        s.sandbox_run_id = (!id_row.text().trim().is_empty()).then_some(id_row.text().trim().to_string());
-        s.sandbox_target = (!target_row.text().trim().is_empty()).then_some(target_row.text().trim().to_string());
+        let entry = &mut s.launcher.appmanager;
+        if !exec.text().trim().is_empty() {
+            entry.exec = Some(exec.text().trim().to_string());
+        }
+        if !id_row.text().trim().is_empty() {
+            entry.run_id = Some(id_row.text().trim().to_string());
+        }
+        if !target_row.text().trim().is_empty() {
+            entry.target = Some(target_row.text().trim().to_string());
+        }
         settings::set(s);
     }
 
     fn apply_sandbox(_dialog: &adw::PreferencesDialog, preset: u32, value: String) {
         let mut s = settings::get();
-        s.sandbox_preset = Some(match preset {
-            1 => "appmanager".to_string(),
-            2 => "custom".to_string(),
-            _ => "none".to_string(),
-        });
-        s.sandbox_app_id = (!value.is_empty()).then_some(value);
+        let name = match preset {
+            1 => "appmanager",
+            2 => "custom",
+            _ => "none",
+        };
+        s.launcher.none.selected = name == "none";
+        s.launcher.appmanager.selected = name == "appmanager";
+        s.launcher.custom.selected = name == "custom";
+        let entry = match name {
+            "none" => &mut s.launcher.none,
+            "appmanager" => &mut s.launcher.appmanager,
+            _ => &mut s.launcher.custom,
+        };
+        if name == "appmanager" || name == "custom" {
+            entry.app_id = (!value.is_empty()).then_some(value);
+        } else {
+            // "none" has no app id field shown; keep as-is
+            let _ = value;
+        }
         settings::set(s);
     }
 
@@ -264,7 +288,12 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
             let preset = row2.selected();
             update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
             if preset != 1 {
-                row.set_text(&row_text_reset);
+                let name = match preset { 2 => "custom", _ => "none" };
+                let s = settings::get();
+                let cmd = s.launcher_command(name)
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| row_text_reset.clone());
+                row.set_text(&cmd);
             }
             refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, sandbox_value.text().trim().to_string());
@@ -284,7 +313,12 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
             let preset = sandbox_preset.selected();
             update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
             if preset != 1 {
-                row.set_text(&row_text_reset);
+                let name = match preset { 2 => "custom", _ => "none" };
+                let s = settings::get();
+                let cmd = s.launcher_command(name)
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| row_text_reset.clone());
+                row.set_text(&cmd);
             }
             refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, row2.text().trim().to_string());
@@ -342,7 +376,24 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     apply_row.set_activatable_widget(Some(&apply_button));
     apply_button.connect_clicked({
         let dialog = dialog.clone();
+        let row = row.clone();
+        let sandbox_preset = sandbox_preset.clone();
         move |button| {
+            let mut s = settings::get();
+            let preset = sandbox_preset.selected();
+            let name = match preset {
+                1 => "appmanager",
+                2 => "custom",
+                _ => "none",
+            };
+            let cmd = row.text().trim().to_string();
+            let entry = match name {
+                "none" => &mut s.launcher.none,
+                "appmanager" => &mut s.launcher.appmanager,
+                _ => &mut s.launcher.custom,
+            };
+            entry.launcher_command = (!cmd.is_empty()).then_some(cmd);
+            settings::set(s);
             crate::ui::firefoxpwa_settings::confirm_update_all_sites(&dialog, button, None);
         }
     });
