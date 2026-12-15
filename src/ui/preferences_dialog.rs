@@ -134,27 +134,96 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         move |row| apply_launcher(row, &dialog)
     });
 
-    let sandbox_id_row = adw::EntryRow::builder()
-        .title("Sandbox app ID")
+    let sandbox_preset = adw::ComboRow::builder()
+        .title("Preset")
+        .subtitle("Only needed when a sandbox forces one shared app ID")
+        .model(&gtk::StringList::new(&[
+            "None",
+            "AppManager (kem-a/AppManager)",
+            "Custom",
+        ]))
+        .build();
+    let sandbox_value = adw::EntryRow::builder()
+        .title("App name in AppManager")
         .show_apply_button(true)
         .build();
-    sandbox_id_row.set_text(settings::get().sandbox_app_id().unwrap_or(""));
-    sandbox_id_row.set_tooltip_text(Some(
-        "Wayland app ID enforced by the sandbox. Leave empty to use this app's ID.",
-    ));
-    sandbox_id_row.connect_apply({
-        let dialog = dialog.clone();
-        move |row| {
-            let value = row.text().trim().to_string();
-            let mut s = settings::get();
-            s.sandbox_app_id = (!value.is_empty()).then_some(value);
-            settings::set(s);
-            match launcher::apply_launcher_preference() {
-                Ok(()) => dialog.add_toast(adw::Toast::new("Web app window identity updated.")),
-                Err(error) => dialog.add_toast(adw::Toast::new(&format!(
-                    "Could not update web app window identity: {error}"
-                ))),
+
+    let preset_index = match settings::get().sandbox_preset() {
+        "appmanager" => 1u32,
+        "custom" => 2u32,
+        _ => 0u32,
+    };
+    sandbox_preset.set_selected(preset_index);
+    sandbox_value.set_text(settings::get().sandbox_app_id().unwrap_or(""));
+
+    fn update_sandbox_value_row(row: &adw::EntryRow, preset: u32) {
+        match preset {
+            1 => {
+                row.set_title("App ID");
+                row.set_tooltip_text(Some("The app ID enforced by the sandbox."));
+                row.set_visible(true);
+                row.set_show_apply_button(false);
+                row.set_editable(false);
             }
+            2 => {
+                row.set_title("Custom");
+                row.set_tooltip_text(Some("The app ID enforced by the sandbox."));
+                row.set_visible(true);
+                row.set_show_apply_button(true);
+                row.set_editable(true);
+            }
+            _ => {
+                row.set_visible(false);
+            }
+        }
+    }
+    update_sandbox_value_row(&sandbox_value, preset_index);
+
+    fn apply_sandbox(_dialog: &adw::PreferencesDialog, preset: u32, value: String) {
+        let mut s = settings::get();
+        s.sandbox_preset = Some(match preset {
+            1 => "appmanager".to_string(),
+            2 => "custom".to_string(),
+            _ => "none".to_string(),
+        });
+        s.sandbox_app_id = (!value.is_empty()).then_some(value);
+        settings::set(s);
+    }
+
+    sandbox_preset.connect_selected_notify({
+        let dialog = dialog.clone();
+        let sandbox_value = sandbox_value.clone();
+        move |row| {
+            let preset = row.selected();
+            update_sandbox_value_row(&sandbox_value, preset);
+            apply_sandbox(&dialog, preset, sandbox_value.text().trim().to_string());
+        }
+    });
+    sandbox_value.connect_apply({
+        let dialog = dialog.clone();
+        let sandbox_preset = sandbox_preset.clone();
+        let sandbox_value = sandbox_value.clone();
+        move |row| {
+            let preset = sandbox_preset.selected();
+            update_sandbox_value_row(&sandbox_value, preset);
+            apply_sandbox(&dialog, preset, row.text().trim().to_string());
+        }
+    });
+
+    let apply_row = adw::ActionRow::builder()
+        .title("Apply to web apps")
+        .subtitle("Open the same update used by FirefoxPWA Settings to re-register web apps.")
+        .build();
+    let apply_button = gtk::Button::builder()
+        .label("Apply")
+        .valign(gtk::Align::Center)
+        .build();
+    apply_row.add_suffix(&apply_button);
+    apply_row.set_activatable_widget(Some(&apply_button));
+    apply_button.connect_clicked({
+        let dialog = dialog.clone();
+        move |button| {
+            crate::ui::firefoxpwa_settings::confirm_update_all_sites(&dialog, button, None);
         }
     });
 
@@ -167,7 +236,9 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         )
         .build();
     group.add(&row);
-    group.add(&sandbox_id_row);
+    group.add(&sandbox_preset);
+    group.add(&sandbox_value);
+    group.add(&apply_row);
 
     let page = adw::PreferencesPage::builder()
         .title("Web Apps")

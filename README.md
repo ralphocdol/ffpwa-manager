@@ -41,18 +41,18 @@
 - Manage profiles and FirefoxPWA settings
 - Use a system-installed FirefoxPWA runtime, or let the app manage one for you
 
-## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
-- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
-- Web apps you open from your system app launcher run outside the AppManager sandbox unless you configure a sandbox launcher command.
-- To sandbox web apps launched from your system app launcher, set **Preferences → Web Apps → Launcher command** to the command that starts this AppImage inside your sandbox, ending with `--`. For AppManager:
+## Sandboxed launchers
+- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use a generic icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
+- To launch web apps through a sandbox, set **Preferences → Web Apps → Launcher command** to the command that starts this AppImage inside your sandbox, ending with `--`. This is a desktop entry `Exec` prefix, not a shell command: use double quotes (not single quotes) around paths with spaces. **Use this AppImage** inserts the AppImage path for you. Configure it from inside the sandboxed manager, since settings live in the sandbox home.
 
   ```text
-  /path/to/AppManager sandbox-run --id=<id> "--target=/path/to/FFPWA Manager" --
+  /path/to/sandbox-run --id=<id> "--target=/path/to/FFPWA Manager" --
   ```
 
-  The AppImage forwards `site launch ...` to firefoxpwa, so the web app runs in the sandbox. This is a desktop entry `Exec` prefix, not a shell command: use double quotes (not single quotes) around paths with spaces. **Use this AppImage** inserts the AppImage path for you. The AppImage must be built with this passthrough support, and moving or renaming it requires updating the command. Configure it from inside the sandboxed manager, since settings live in the sandbox home.
-- May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch. The sandbox must also be able to see `~/.local/share/applications` if you want the `FFPWA-*.desktop` files to appear on the host.
+  The AppImage forwards `site launch ...` / `profile` / `runtime` commands to firefoxpwa, so the web app runs in the sandbox.
+- Some sandboxes enforce a shared app ID, which can make web apps show a generic icon and be grouped as one taskbar item. Set **Preferences → Web Apps → Preset** to match the app ID enforced by your sandbox (or choose a preset) so FFPWA Manager can namespace each web app's window class and desktop entry to match it.
+- Sandboxed environments may result in a larger font scale. You can scale it down in **Preferences** inside FFPWA Manager.
+- With `Managed` binaries, the sandbox must be able to access the managed firefoxpwa data directory and `~/.local/share/applications` (where the `FFPWA-*.desktop` files live).
 
 ## Downloads
 
@@ -85,7 +85,7 @@ chmod +x FFPWA_Manager-*.AppImage
 
 - **The AppImage does not start:** your system may be missing FUSE 2 (`libfuse2` on Debian/Ubuntu).
 - **The bare AppImage fails with `libadwaita-1.so.0`:** your system GTK/libadwaita is missing or too old. Use the standard AppImage instead.
-- **A web app does not launch:** make sure the FirefoxPWA runtime is installed and the right mode is selected. If you are using AppManager with `Managed` binaries, check the symlink note above.
+- **A web app does not launch:** make sure the FirefoxPWA runtime is installed and the right mode is selected. If you launch through a sandbox with `Managed` binaries, make sure the sandbox can access the managed firefoxpwa data directory.
 
 ## Uninstall / cleanup
 

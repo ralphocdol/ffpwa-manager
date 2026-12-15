@@ -96,41 +96,36 @@ pub fn apply_launcher_preference() -> Result<(), String> {
             Some(command) => rewrite_launcher_managed(&app.ulid, command)?,
             None => rewrite_launcher(&app.ulid)?,
         }
-        if let Some(sandbox_id) = sandboxed_app_id() {
-            ensure_sandboxed_launcher(&sandbox_id, &app.ulid)?;
-        }
     }
+    apply_sandbox_identity(None)?;
     Ok(())
 }
 
-/// Some sandboxes give every launched app the same Wayland app/window identity.
+/// Some sandboxes give every launched app the same app/window identity.
 /// When that happens, web app windows can be grouped together or lose their
 /// icons. Namespace each web app under this app's ID so the compositor can
 /// match the right desktop entry.
 fn sandboxed_app_id() -> Option<String> {
-    if let Some(value) = crate::settings::get().sandbox_app_id() {
-        return Some(value.to_string());
+    let settings = crate::settings::get();
+    match settings.sandbox_preset() {
+        "custom" => settings.sandbox_app_id().map(str::to_string),
+        "appmanager" => settings
+            .sandbox_app_id()
+            .map(str::to_string),
+        _ => None,
     }
-    if let Ok(value) = env::var("FFPWA_SANDBOX_APP_ID") {
-        let value = value.trim();
-        if !value.is_empty() {
-            return Some(value.to_string());
-        }
-    }
-    crate::settings::get()
-        .launch_command()
-        .is_some()
-        .then(|| APP_ID.to_string())
 }
 
 /// Applies a sandbox window identity prefix to web app windows.
-/// No-op when no sandbox launcher is configured.
+/// When no sandbox identity is configured, restores the default identity.
 pub fn apply_sandbox_identity(ulid: Option<&str>) -> Result<(), String> {
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         return Ok(());
     }
     let Some(sandbox_id) = sandboxed_app_id() else {
-        return Ok(());
+        patch_system_integration_with("")
+            .map_err(|e| format!("could not patch the web app window identity: {e}"))?;
+        return restore_sandboxed_launchers(ulid);
     };
 
     patch_system_integration_with(&format!("{sandbox_id}."))
@@ -145,6 +140,63 @@ pub fn apply_sandbox_identity(ulid: Option<&str>) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+fn restore_sandboxed_launchers(ulid: Option<&str>) -> Result<(), String> {
+    match ulid {
+        Some(ulid) => restore_sandboxed_launcher(ulid),
+        None => {
+            for app in crate::profiles::load().1 {
+                restore_sandboxed_launcher(&app.ulid)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn restore_sandboxed_launcher(ulid: &str) -> Result<(), String> {
+    let file = format!("FFPWA-{ulid}.desktop");
+    let suffix = format!(".FFPWA-{ulid}.desktop");
+    let applications = xdg("XDG_DATA_HOME", ".local/share").join("applications");
+    let plain = applications.join(&file);
+
+    if let Ok(entries) = fs::read_dir(&applications) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            if name == file || !name.ends_with(&suffix) {
+                continue;
+            }
+            patch_sandboxed_launcher(&path, "")?;
+            if !plain.exists() {
+                fs::rename(&path, &plain)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            } else {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+    if plain.exists() {
+        patch_sandboxed_launcher(&plain, "")?;
+    }
+
+    let autostart = xdg("XDG_CONFIG_HOME", ".config").join("autostart");
+    if let Ok(entries) = fs::read_dir(&autostart) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            if name == file || !name.ends_with(&suffix) {
+                continue;
+            }
+            patch_sandboxed_launcher(&path, "")?;
+            let _ = fs::remove_file(&path);
+        }
+    }
+    let plain_autostart = autostart.join(&file);
+    if plain_autostart.exists() {
+        patch_sandboxed_launcher(&plain_autostart, "")?;
+    }
+    Ok(())
 }
 
 /// Rewrites the web app's desktop entry so its window class matches the
@@ -417,10 +469,13 @@ fn fix_managed_line(line: &str, launcher_cmd: &str) -> String {
 
 fn fix_sandboxed_line(line: &str, sandbox_id: &str) -> String {
     if let Some(rest) = line.strip_prefix("StartupWMClass=") {
-        if let Some(id) = rest.strip_prefix("FFPWA-") {
-            return format!("StartupWMClass={sandbox_id}.FFPWA-{id}");
-        }
-        if let Some((_, id)) = rest.rsplit_once(".FFPWA-") {
+        let id = rest
+            .strip_prefix("FFPWA-")
+            .or_else(|| rest.rsplit_once(".FFPWA-").map(|(_, id)| id));
+        if let Some(id) = id {
+            if sandbox_id.is_empty() {
+                return format!("StartupWMClass=FFPWA-{id}");
+            }
             return format!("StartupWMClass={sandbox_id}.FFPWA-{id}");
         }
     }

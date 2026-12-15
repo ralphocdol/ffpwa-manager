@@ -3,6 +3,8 @@ mod maintenance;
 mod runtime;
 mod sources;
 
+pub use maintenance::confirm_update_all_sites;
+
 use adw::gtk;
 use adw::prelude::*;
 use libadwaita as adw;
