@@ -117,6 +117,16 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         }
     });
 
+    {
+        let reset_button = reset_button.clone();
+        let default_text = default_text.clone();
+        let row2 = row.clone();
+        reset_button.set_sensitive(row.text().trim() != default_text.as_str());
+        row.connect_changed(move |_| {
+            reset_button.set_sensitive(row2.text().trim() != default_text.as_str());
+        });
+    }
+
     let sandbox_preset = adw::ComboRow::builder()
         .title("Preset")
         .subtitle("Only needed when a sandbox forces one shared app ID")
@@ -130,6 +140,26 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .title("App name in AppManager")
         .show_apply_button(true)
         .build();
+    let app_id_reset = gtk::Button::builder()
+        .icon_name("edit-undo-symbolic")
+        .valign(gtk::Align::Center)
+        .build();
+    sandbox_value.add_suffix(&app_id_reset);
+    app_id_reset.connect_clicked({
+        let sandbox_value = sandbox_value.clone();
+        move |_| {
+            sandbox_value.set_text("io.appmanager.sandboxed.FFPWA_Manager");
+        }
+    });
+    {
+        let app_id_reset = app_id_reset.clone();
+        let sandbox_value2 = sandbox_value.clone();
+        let default_id = "io.appmanager.sandboxed.FFPWA_Manager".to_string();
+        app_id_reset.set_sensitive(sandbox_value.text().trim() != default_id.as_str());
+        sandbox_value.connect_changed(move |_| {
+            app_id_reset.set_sensitive(sandbox_value2.text().trim() != default_id.as_str());
+        });
+    }
     let sandbox_exec = adw::EntryRow::builder()
         .title("Executable")
         .show_apply_button(true)
@@ -158,7 +188,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     sandbox_exec.set_text(s0.launcher.appmanager.exec.as_deref().unwrap_or(""));
     sandbox_run_id.set_text(s0.launcher.appmanager.run_id.as_deref().unwrap_or(""));
     sandbox_target.set_text(s0.launcher.appmanager.target.as_deref().unwrap_or(""));
-    update_sandbox_value_row(&sandbox_value, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+    update_sandbox_value_row(&sandbox_value, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
     refresh_launcher_command(&row, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target);
 
     fn update_sandbox_value_row(
@@ -169,23 +199,25 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         target_row: &adw::EntryRow,
         launcher_row: &adw::EntryRow,
         reset_button: &gtk::Button,
+        app_id_reset: &gtk::Button,
     ) {
         match preset {
             1 => {
                 row.set_title("App ID");
                 row.set_tooltip_text(Some("The app ID enforced by the sandbox."));
                 row.set_visible(true);
-                row.set_show_apply_button(false);
-                row.set_editable(false);
+                row.set_show_apply_button(true);
+                row.set_editable(true);
                 exec.set_visible(true);
                 id_row.set_visible(true);
                 target_row.set_visible(true);
                 launcher_row.set_editable(false);
                 launcher_row.set_show_apply_button(false);
                 reset_button.set_visible(false);
+                app_id_reset.set_visible(true);
             }
             2 => {
-                row.set_title("Custom");
+                row.set_title("App ID");
                 row.set_tooltip_text(Some("The app ID enforced by the sandbox."));
                 row.set_visible(true);
                 row.set_show_apply_button(true);
@@ -196,6 +228,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 launcher_row.set_editable(true);
                 launcher_row.set_show_apply_button(true);
                 reset_button.set_visible(true);
+                app_id_reset.set_visible(false);
             }
             _ => {
                 row.set_visible(false);
@@ -205,6 +238,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 launcher_row.set_editable(true);
                 launcher_row.set_show_apply_button(true);
                 reset_button.set_visible(true);
+                app_id_reset.set_visible(false);
             }
         }
     }
@@ -286,6 +320,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_target = sandbox_target.clone();
         let row = row.clone();
         let reset_button = reset_button.clone();
+        let app_id_reset = app_id_reset.clone();
         let row_text_reset = row_text.clone();
         move |row2| {
             let preset = row2.selected();
@@ -296,7 +331,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 "custom" => &s.launcher.custom,
                 _ => &s.launcher.none,
             };
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
             sandbox_value.set_text(entry.app_id.as_deref().unwrap_or(""));
             if preset != 1 {
                 let cmd = s.launcher_command(name)
@@ -317,10 +352,11 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_target = sandbox_target.clone();
         let row = row.clone();
         let reset_button = reset_button.clone();
+        let app_id_reset = app_id_reset.clone();
         let row_text_reset = row_text.clone();
         move |row2| {
             let preset = sandbox_preset.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
             if preset != 1 {
                 let name = match preset { 2 => "custom", _ => "none" };
                 let s = settings::get();
