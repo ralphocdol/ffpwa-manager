@@ -95,6 +95,9 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
                 .unwrap_or_default()
         });
+    let default_text = std::env::var_os("APPIMAGE")
+        .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
+        .unwrap_or_default();
     row.set_text(&row_text);
     row.set_editable(false);
     row.set_tooltip_text(Some(
@@ -106,11 +109,13 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .valign(gtk::Align::Center)
         .build();
     row.add_suffix(&reset);
+    let reset_button = reset.clone();
 
     reset.connect_clicked({
         let row = row.clone();
+        let default_text_reset = default_text.clone();
         move |_| {
-            row.set_text(&row_text);
+            row.set_text(&default_text_reset);
         }
     });
 
@@ -158,6 +163,8 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         exec: &adw::EntryRow,
         id_row: &adw::EntryRow,
         target_row: &adw::EntryRow,
+        launcher_row: &adw::EntryRow,
+        reset_button: &gtk::Button,
     ) {
         match preset {
             1 => {
@@ -169,6 +176,9 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 exec.set_visible(true);
                 id_row.set_visible(true);
                 target_row.set_visible(true);
+                launcher_row.set_editable(false);
+                launcher_row.set_show_apply_button(false);
+                reset_button.set_visible(false);
             }
             2 => {
                 row.set_title("Custom");
@@ -179,12 +189,18 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 exec.set_visible(false);
                 id_row.set_visible(false);
                 target_row.set_visible(false);
+                launcher_row.set_editable(true);
+                launcher_row.set_show_apply_button(true);
+                reset_button.set_visible(true);
             }
             _ => {
                 row.set_visible(false);
                 exec.set_visible(false);
                 id_row.set_visible(false);
                 target_row.set_visible(false);
+                launcher_row.set_editable(true);
+                launcher_row.set_show_apply_button(true);
+                reset_button.set_visible(true);
             }
         }
     }
@@ -242,9 +258,14 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
         let row = row.clone();
+        let reset_button = reset_button.clone();
+        let row_text_reset = row_text.clone();
         move |row2| {
             let preset = row2.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+            if preset != 1 {
+                row.set_text(&row_text_reset);
+            }
             refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, sandbox_value.text().trim().to_string());
         }
@@ -257,9 +278,14 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
         let row = row.clone();
+        let reset_button = reset_button.clone();
+        let row_text_reset = row_text.clone();
         move |row2| {
             let preset = sandbox_preset.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+            if preset != 1 {
+                row.set_text(&row_text_reset);
+            }
             refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, row2.text().trim().to_string());
         }
