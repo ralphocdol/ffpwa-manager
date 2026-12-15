@@ -72,35 +72,6 @@ pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The binary firefoxpwa's own launchers use on this system.
-fn system_launcher_command() -> String {
-    env::var_os("PATH")
-        .and_then(|path| {
-            env::split_paths(&path)
-                .map(|dir| dir.join("firefoxpwa"))
-                .find(|candidate| candidate.is_file())
-        })
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "firefoxpwa".to_string())
-}
-
-/// Re-applies the configured launcher command to every installed web app.
-pub fn apply_launcher_preference() -> Result<(), String> {
-    let settings = crate::settings::get();
-    // System mode with no custom command must undo a previously applied one.
-    let restore = settings.launch_command().is_none() && !settings.uses_managed();
-    let command = restore.then(system_launcher_command);
-
-    for app in crate::profiles::load().1 {
-        match &command {
-            Some(command) => rewrite_launcher_managed(&app.ulid, command)?,
-            None => rewrite_launcher(&app.ulid)?,
-        }
-    }
-    apply_sandbox_identity(None)?;
-    Ok(())
-}
-
 /// Some sandboxes give every launched app the same app/window identity.
 /// When that happens, web app windows can be grouped together or lose their
 /// icons. Namespace each web app under this app's ID so the compositor can

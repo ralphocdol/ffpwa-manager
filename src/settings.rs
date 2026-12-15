@@ -30,6 +30,12 @@ pub struct Settings {
     pub sandbox_preset: Option<String>,
     /// Value for the selected sandbox preset (custom app ID, or the full app ID for "appmanager").
     pub sandbox_app_id: Option<String>,
+    /// Executable for the AppManager sandbox launcher command.
+    pub sandbox_exec: Option<String>,
+    /// Sandbox run ID for the AppManager sandbox launcher command.
+    pub sandbox_run_id: Option<String>,
+    /// Target path for the AppManager sandbox launcher command.
+    pub sandbox_target: Option<String>,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
     /// Unix timestamp of the last FirefoxPWA native update check.
@@ -131,6 +137,30 @@ impl Settings {
     /// The configured sandbox ID value, without surrounding whitespace.
     pub fn sandbox_app_id(&self) -> Option<&str> {
         self.sandbox_app_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    /// The configured sandbox Executable, without surrounding whitespace.
+    pub fn sandbox_exec(&self) -> Option<&str> {
+        self.sandbox_exec
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    /// The configured sandbox run ID, without surrounding whitespace.
+    pub fn sandbox_run_id(&self) -> Option<&str> {
+        self.sandbox_run_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    /// The configured sandbox Target, without surrounding whitespace.
+    pub fn sandbox_target(&self) -> Option<&str> {
+        self.sandbox_target
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())

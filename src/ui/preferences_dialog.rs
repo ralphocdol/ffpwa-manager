@@ -66,38 +66,25 @@ fn appearance_page() -> adw::PreferencesPage {
     page
 }
 
-fn apply_launcher(row: &adw::EntryRow, dialog: &adw::PreferencesDialog) {
-    let command = row.text().trim().to_string();
-    let mut s = settings::get();
-    let value = (!command.is_empty()).then_some(command);
-    if s.launch_command == value {
-        return;
-    }
-    s.launch_command = value;
-    settings::set(s);
-
-    match launcher::apply_launcher_preference() {
-        Ok(()) => dialog.add_toast(adw::Toast::new("Web app launchers updated.")),
-        Err(error) => dialog.add_toast(adw::Toast::new(&format!(
-            "Could not update web app launchers: {error}"
-        ))),
-    }
-}
-
-fn compose_sandbox_launcher_command(executable: &str, id: &str) -> Option<String> {
+fn compose_sandbox_launcher_command(
+    executable: &str,
+    id: &str,
+    target: &str,
+) -> Option<String> {
     let executable = executable.trim();
     let id = id.trim();
-    if executable.is_empty() || id.is_empty() {
+    let target = target.trim();
+    if executable.is_empty() || id.is_empty() || target.is_empty() {
         return None;
     }
-    let target_arg = crate::launcher::exec_quote(&format!("--target={executable}"));
+    let target_arg = crate::launcher::exec_quote(&format!("--target={target}"));
     Some(format!("{executable} sandbox-run --id={id} {target_arg} --"))
 }
 
 fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
+    // Launcher command row (read-only display).
     let row = adw::EntryRow::builder()
         .title("Launcher command")
-        .show_apply_button(true)
         .build();
     let row_text = settings::get()
         .launch_command()
@@ -105,10 +92,11 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .filter(|command| !command.trim().is_empty())
         .unwrap_or_else(|| {
             std::env::var_os("APPIMAGE")
-                .map(|path| path.to_string_lossy().into_owned())
+                .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
                 .unwrap_or_default()
         });
     row.set_text(&row_text);
+    row.set_editable(false);
     row.set_tooltip_text(Some(
         "Command placed before `site launch` in every web app's desktop entry.",
     ));
@@ -124,11 +112,6 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         move |_| {
             row.set_text(&row_text);
         }
-    });
-
-    row.connect_apply({
-        let dialog = dialog.clone();
-        move |row| apply_launcher(row, &dialog)
     });
 
     let sandbox_preset = adw::ComboRow::builder()
@@ -149,7 +132,11 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .show_apply_button(true)
         .build();
     let sandbox_run_id = adw::EntryRow::builder()
-        .title("Sandbox run ID")
+        .title("Sandbox ID")
+        .show_apply_button(true)
+        .build();
+    let sandbox_target = adw::EntryRow::builder()
+        .title("Target")
         .show_apply_button(true)
         .build();
 
@@ -159,15 +146,18 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         _ => 0u32,
     };
     sandbox_preset.set_selected(preset_index);
-    row.set_visible(preset_index != 1);
-    update_sandbox_value_row(&sandbox_value, preset_index, &sandbox_exec, &sandbox_run_id);
     sandbox_value.set_text(settings::get().sandbox_app_id().unwrap_or(""));
+    sandbox_exec.set_text(settings::get().sandbox_exec().unwrap_or(""));
+    sandbox_run_id.set_text(settings::get().sandbox_run_id().unwrap_or(""));
+    sandbox_target.set_text(settings::get().sandbox_target().unwrap_or(""));
+    refresh_launcher_command(&row, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target);
 
     fn update_sandbox_value_row(
         row: &adw::EntryRow,
         preset: u32,
         exec: &adw::EntryRow,
         id_row: &adw::EntryRow,
+        target_row: &adw::EntryRow,
     ) {
         match preset {
             1 => {
@@ -178,6 +168,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 row.set_editable(false);
                 exec.set_visible(true);
                 id_row.set_visible(true);
+                target_row.set_visible(true);
             }
             2 => {
                 row.set_title("Custom");
@@ -187,29 +178,50 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 row.set_editable(true);
                 exec.set_visible(false);
                 id_row.set_visible(false);
+                target_row.set_visible(false);
             }
             _ => {
                 row.set_visible(false);
                 exec.set_visible(false);
                 id_row.set_visible(false);
+                target_row.set_visible(false);
             }
         }
     }
 
-    fn sync_sandbox_launcher_command(
+    fn refresh_launcher_command(
         row: &adw::EntryRow,
+        preset: u32,
         exec: &adw::EntryRow,
         id_row: &adw::EntryRow,
-        dialog: &adw::PreferencesDialog,
+        target_row: &adw::EntryRow,
     ) {
-        let composed = compose_sandbox_launcher_command(exec.text().trim(), id_row.text().trim());
-        let current = row.text().trim().to_string();
-        if composed.as_deref() != Some(current.as_str()) {
-            if let Some(cmd) = composed {
-                row.set_text(&cmd);
-                apply_launcher(row, dialog);
-            }
+        if preset != 1 {
+            return;
         }
+        let Some(cmd) = compose_sandbox_launcher_command(
+            exec.text().trim(),
+            id_row.text().trim(),
+            target_row.text().trim(),
+        ) else {
+            return;
+        };
+        if row.text().trim() != cmd {
+            row.set_text(&cmd);
+        }
+        let mut s = settings::get();
+        if s.launch_command.as_deref() != Some(cmd.as_str()) {
+            s.launch_command = Some(cmd);
+            settings::set(s);
+        }
+    }
+
+    fn save_sandbox_inputs(exec: &adw::EntryRow, id_row: &adw::EntryRow, target_row: &adw::EntryRow) {
+        let mut s = settings::get();
+        s.sandbox_exec = (!exec.text().trim().is_empty()).then_some(exec.text().trim().to_string());
+        s.sandbox_run_id = (!id_row.text().trim().is_empty()).then_some(id_row.text().trim().to_string());
+        s.sandbox_target = (!target_row.text().trim().is_empty()).then_some(target_row.text().trim().to_string());
+        settings::set(s);
     }
 
     fn apply_sandbox(_dialog: &adw::PreferencesDialog, preset: u32, value: String) {
@@ -228,14 +240,12 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_value = sandbox_value.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
+        let sandbox_target = sandbox_target.clone();
         let row = row.clone();
         move |row2| {
             let preset = row2.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id);
-            row.set_visible(preset != 1);
-            if preset == 1 {
-                sync_sandbox_launcher_command(&row, &sandbox_exec, &sandbox_run_id, &dialog);
-            }
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, sandbox_value.text().trim().to_string());
         }
     });
@@ -245,33 +255,52 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let sandbox_value = sandbox_value.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
+        let sandbox_target = sandbox_target.clone();
         let row = row.clone();
         move |row2| {
             let preset = sandbox_preset.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id);
-            row.set_visible(preset != 1);
-            if preset == 1 {
-                sync_sandbox_launcher_command(&row, &sandbox_exec, &sandbox_run_id, &dialog);
-            }
+            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
             apply_sandbox(&dialog, preset, row2.text().trim().to_string());
         }
     });
     sandbox_exec.connect_apply({
-        let dialog = dialog.clone();
         let row = row.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
+        let sandbox_target = sandbox_target.clone();
         move |_| {
-            sync_sandbox_launcher_command(&row, &sandbox_exec, &sandbox_run_id, &dialog);
+            let exec = sandbox_exec.clone();
+            let id_row = sandbox_run_id.clone();
+            let target_row = sandbox_target.clone();
+            save_sandbox_inputs(&exec, &id_row, &target_row);
+            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
         }
     });
     sandbox_run_id.connect_apply({
-        let dialog = dialog.clone();
         let row = row.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
+        let sandbox_target = sandbox_target.clone();
         move |_| {
-            sync_sandbox_launcher_command(&row, &sandbox_exec, &sandbox_run_id, &dialog);
+            let exec = sandbox_exec.clone();
+            let id_row = sandbox_run_id.clone();
+            let target_row = sandbox_target.clone();
+            save_sandbox_inputs(&exec, &id_row, &target_row);
+            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
+        }
+    });
+    sandbox_target.connect_apply({
+        let row = row.clone();
+        let sandbox_exec = sandbox_exec.clone();
+        let sandbox_run_id = sandbox_run_id.clone();
+        let sandbox_target = sandbox_target.clone();
+        move |_| {
+            let exec = sandbox_exec.clone();
+            let id_row = sandbox_run_id.clone();
+            let target_row = sandbox_target.clone();
+            save_sandbox_inputs(&exec, &id_row, &target_row);
+            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
         }
     });
 
@@ -302,9 +331,10 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         .build();
     group.add(&sandbox_preset);
     group.add(&sandbox_value);
-    group.add(&row);
     group.add(&sandbox_exec);
     group.add(&sandbox_run_id);
+    group.add(&sandbox_target);
+    group.add(&row);
     group.add(&apply_row);
 
     let page = adw::PreferencesPage::builder()
