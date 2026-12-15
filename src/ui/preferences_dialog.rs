@@ -114,37 +114,17 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     ));
 
     let reset = gtk::Button::builder()
-        .label("Reset")
+        .icon_name("edit-undo-symbolic")
         .valign(gtk::Align::Center)
         .build();
     row.add_suffix(&reset);
 
     reset.connect_clicked({
         let row = row.clone();
-        let dialog = dialog.clone();
         move |_| {
-            row.set_text("");
-            apply_launcher(&row, &dialog);
+            row.set_text(&row_text);
         }
     });
-
-    if let Some(appimage) = std::env::var_os("APPIMAGE") {
-        let appimage = appimage.to_string_lossy().into_owned();
-        let use_appimage = gtk::Button::builder()
-            .label("Use this AppImage")
-            .valign(gtk::Align::Center)
-            .tooltip_text("Insert this AppImage path as the launcher command")
-            .build();
-        use_appimage.connect_clicked({
-            let row = row.clone();
-            let dialog = dialog.clone();
-            move |_| {
-                row.set_text(&launcher::exec_quote(&appimage));
-                apply_launcher(&row, &dialog);
-            }
-        });
-        row.add_suffix(&use_appimage);
-    }
 
     row.connect_apply({
         let dialog = dialog.clone();
@@ -209,7 +189,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
                 id_row.set_visible(false);
             }
             _ => {
-                row.set_visible(true);
+                row.set_visible(false);
                 exec.set_visible(false);
                 id_row.set_visible(false);
             }
