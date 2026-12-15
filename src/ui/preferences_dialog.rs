@@ -266,11 +266,14 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
             "appmanager" => &mut s.launcher.appmanager,
             _ => &mut s.launcher.custom,
         };
-        if name == "appmanager" || name == "custom" {
+        if name == "appmanager" {
+            if !value.is_empty() {
+                entry.app_id = Some(value);
+            } else if entry.app_id.as_deref().unwrap_or("").is_empty() {
+                entry.app_id = Some("io.appmanager.sandboxed.FFPWA_Manager".to_string());
+            }
+        } else if name == "custom" {
             entry.app_id = (!value.is_empty()).then_some(value);
-        } else {
-            // "none" has no app id field shown; keep as-is
-            let _ = value;
         }
         settings::set(s);
     }
@@ -286,10 +289,16 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         let row_text_reset = row_text.clone();
         move |row2| {
             let preset = row2.selected();
+            let name = match preset { 1 => "appmanager", 2 => "custom", _ => "none" };
+            let s = settings::get();
+            let entry = match name {
+                "appmanager" => &s.launcher.appmanager,
+                "custom" => &s.launcher.custom,
+                _ => &s.launcher.none,
+            };
             update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button);
+            sandbox_value.set_text(entry.app_id.as_deref().unwrap_or(""));
             if preset != 1 {
-                let name = match preset { 2 => "custom", _ => "none" };
-                let s = settings::get();
                 let cmd = s.launcher_command(name)
                     .map(|c| c.to_string())
                     .unwrap_or_else(|| row_text_reset.clone());
