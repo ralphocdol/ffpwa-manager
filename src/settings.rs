@@ -25,6 +25,9 @@ pub struct Settings {
     /// Desktop Exec prefix used to launch web apps. None = the runtime default
     /// (run-firefoxpwa for Managed, untouched launchers for System).
     pub launch_command: Option<String>,
+    /// Wayland app ID prefix enforced by the sandbox. When set, web app window
+    /// classes and desktop entry IDs are namespaced under it.
+    pub sandbox_app_id: Option<String>,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
     /// Unix timestamp of the last FirefoxPWA native update check.
@@ -117,6 +120,14 @@ impl Settings {
             .as_deref()
             .map(str::trim)
             .filter(|command| !command.is_empty())
+    }
+
+    /// Sandbox app ID prefix, without surrounding whitespace.
+    pub fn sandbox_app_id(&self) -> Option<&str> {
+        self.sandbox_app_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
     }
 
     /// Whether installed web app launchers need to be rewritten.

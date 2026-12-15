@@ -116,6 +116,8 @@ pub fn update_site(u: SiteUpdate) -> Result<(), String> {
     }
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::patch_system_integration()?;
+    } else {
+        crate::launcher::apply_sandbox_identity(Some(&u.id))?;
     }
     Ok(())
 }
@@ -138,6 +140,8 @@ pub fn update_all_sites(update_manifest: bool, update_icons: bool) -> Result<(),
     }
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::patch_system_integration()?;
+    } else {
+        crate::launcher::apply_sandbox_identity(None)?;
     }
     Ok(())
 }
@@ -201,6 +205,8 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
     }
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         crate::launcher::patch_system_integration()?;
+    } else {
+        crate::launcher::apply_sandbox_identity(Some(&id))?;
     }
     Ok(id)
 }

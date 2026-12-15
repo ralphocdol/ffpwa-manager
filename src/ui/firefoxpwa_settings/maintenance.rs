@@ -48,7 +48,7 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {
         move |_| {
             let manifest_check = gtk::CheckButton::builder()
                 .label("Perform manifest updates")
-                .active(true)
+                .active(false)
                 .build();
             let alert = adw::AlertDialog::builder()
                 .heading("Update all web apps?")

@@ -96,95 +96,107 @@ pub fn apply_launcher_preference() -> Result<(), String> {
             Some(command) => rewrite_launcher_managed(&app.ulid, command)?,
             None => rewrite_launcher(&app.ulid)?,
         }
+        if let Some(sandbox_id) = sandboxed_app_id() {
+            ensure_sandboxed_launcher(&sandbox_id, &app.ulid)?;
+        }
     }
     Ok(())
 }
 
-/// The compositor tags every AppManager sandbox with this id. Web app windows
-/// must present an identity that starts with it, or KWin/GNOME replace their
-/// identity with the shared sandbox id.
-fn appmanager_sandbox_id() -> Option<String> {
-    let cache = PathBuf::from(env::var_os("XDG_CACHE_HOME")?);
-    sandbox_id_from_cache(&cache)
-}
-
-fn sandbox_id_from_cache(cache: &Path) -> Option<String> {
-    let sandbox = cache.parent()?;
-    if sandbox.file_name()? != "sandbox" || sandbox.parent()?.file_name()? != "app-manager" {
-        return None;
+/// Some sandboxes give every launched app the same Wayland app/window identity.
+/// When that happens, web app windows can be grouped together or lose their
+/// icons. Namespace each web app under this app's ID so the compositor can
+/// match the right desktop entry.
+fn sandboxed_app_id() -> Option<String> {
+    if let Some(value) = crate::settings::get().sandbox_app_id() {
+        return Some(value.to_string());
     }
-    let id = cache.file_name()?.to_str()?;
-    let name = id.strip_prefix("io.appmanager.sandboxed.")?;
-    (!name.is_empty()).then(|| id.to_string())
+    if let Ok(value) = env::var("FFPWA_SANDBOX_APP_ID") {
+        let value = value.trim();
+        if !value.is_empty() {
+            return Some(value.to_string());
+        }
+    }
+    crate::settings::get()
+        .launch_command()
+        .is_some()
+        .then(|| APP_ID.to_string())
 }
 
-/// Applies the running AppManager sandbox's identity to web app windows.
-/// No-op outside such a sandbox.
-pub fn apply_appmanager_identity(ulid: Option<&str>) -> Result<(), String> {
+/// Applies a sandbox window identity prefix to web app windows.
+/// No-op when no sandbox launcher is configured.
+pub fn apply_sandbox_identity(ulid: Option<&str>) -> Result<(), String> {
     if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
         return Ok(());
     }
-    let Some(sandbox_id) = appmanager_sandbox_id() else {
+    let Some(sandbox_id) = sandboxed_app_id() else {
         return Ok(());
     };
 
-    let userchrome = patch_system_integration_with(&format!("{sandbox_id}."));
-    let launchers = match ulid {
-        Some(ulid) => ensure_appmanager_launcher(&sandbox_id, ulid),
-        None => {
-            let mut result = Ok(());
-            for app in crate::profiles::load().1 {
-                if let Err(error) = ensure_appmanager_launcher(&sandbox_id, &app.ulid) {
-                    result = Err(error);
-                    break;
-                }
-            }
-            result
-        }
-    };
+    patch_system_integration_with(&format!("{sandbox_id}."))
+        .map_err(|e| format!("could not patch the web app window identity: {e}"))?;
 
-    match (userchrome, launchers) {
-        (Err(error), _) => Err(format!(
-            "could not patch the web app window identity: {error}"
-        )),
-        (Ok(()), Err(error)) => Err(format!(
-            "could not write the web app identity entry: {error}"
-        )),
-        (Ok(()), Ok(())) => Ok(()),
+    match ulid {
+        Some(ulid) => ensure_sandboxed_launcher(&sandbox_id, ulid),
+        None => {
+            for app in crate::profiles::load().1 {
+                ensure_sandboxed_launcher(&sandbox_id, &app.ulid)?;
+            }
+            Ok(())
+        }
     }
 }
 
-/// Writes the hidden launcher the compositor uses to resolve this web app's
-/// icon. firefoxpwa's own launcher stays untouched apart from its Exec line.
-fn ensure_appmanager_launcher(sandbox_id: &str, ulid: &str) -> Result<(), String> {
+/// Rewrites the web app's desktop entry so its window class matches the
+/// sandboxed window identity, the same way the Flatpak launcher is handled.
+fn ensure_sandboxed_launcher(sandbox_id: &str, ulid: &str) -> Result<(), String> {
+    let file = format!("FFPWA-{ulid}.desktop");
+    let namespaced = format!("{sandbox_id}.{file}");
     let applications = xdg("XDG_DATA_HOME", ".local/share").join("applications");
-    fs::create_dir_all(&applications).map_err(|e| format!("{}: {e}", applications.display()))?;
+    let launcher = applications.join(&file);
+    let namespaced_launcher = applications.join(&namespaced);
 
-    let plain = applications.join(format!("FFPWA-{ulid}.desktop"));
-    let name = desktop_value(&plain, "Name=").unwrap_or_else(|| format!("FFPWA-{ulid}"));
-    let exec = desktop_value(&plain, "Exec=").unwrap_or_else(|| "true".to_string());
-    let contents = hidden_launcher_contents(sandbox_id, ulid, &name, &exec);
-    let path = applications.join(format!("{sandbox_id}.FFPWA-{ulid}.desktop"));
+    if launcher.exists() {
+        patch_sandboxed_launcher(&launcher, sandbox_id)?;
+        if launcher != namespaced_launcher {
+            fs::rename(&launcher, &namespaced_launcher)
+                .map_err(|e| format!("{}: {e}", launcher.display()))?;
+        }
+    } else if namespaced_launcher.exists() {
+        patch_sandboxed_launcher(&namespaced_launcher, sandbox_id)?;
+    } else {
+        // Migrate a previously namespaced copy (e.g. from the default app ID).
+        let old = applications.join(format!("{WMCLASS_PREFIX}{file}"));
+        if old.exists() {
+            patch_sandboxed_launcher(&old, sandbox_id)?;
+            if old != namespaced_launcher {
+                fs::rename(&old, &namespaced_launcher)
+                    .map_err(|e| format!("{}: {e}", old.display()))?;
+            }
+        } else {
+            return Ok(());
+        }
+    }
 
-    if fs::read_to_string(&path).ok().as_deref() != Some(contents.as_str()) {
-        fs::write(&path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
+    let autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&file);
+    let namespaced_autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&namespaced);
+    if autostart.exists() {
+        patch_sandboxed_launcher(&autostart, sandbox_id)?;
+    }
+    if namespaced_autostart.exists() {
+        patch_sandboxed_launcher(&namespaced_autostart, sandbox_id)?;
+    }
+    let old_autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(format!("{WMCLASS_PREFIX}{file}"));
+    if old_autostart.exists() {
+        patch_sandboxed_launcher(&old_autostart, sandbox_id)?;
     }
     Ok(())
-}
-
-fn desktop_value(path: &Path, key: &str) -> Option<String> {
-    let text = fs::read_to_string(path).ok()?;
-    text.lines()
-        .find_map(|line| line.strip_prefix(key))
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-}
-
-fn hidden_launcher_contents(sandbox_id: &str, ulid: &str, name: &str, exec: &str) -> String {
-    format!(
-        "[Desktop Entry]\nType=Application\nName={name}\nIcon=FFPWA-{ulid}\nStartupWMClass={sandbox_id}.FFPWA-{ulid}\nNoDisplay=true\nExec={exec}\n"
-    )
 }
 
 /// Quotes a value for the Exec key of a desktop entry.
@@ -202,18 +214,31 @@ pub fn exec_quote(value: &str) -> String {
 
 fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &str) -> Result<(), String> {
     let file = format!("FFPWA-{ulid}.desktop");
+    let namespaced = format!("{WMCLASS_PREFIX}{file}");
     let applications = xdg("XDG_DATA_HOME", ".local/share").join("applications");
     let launcher = applications.join(&file);
-    if !launcher.exists() {
+    let namespaced_launcher = applications.join(&namespaced);
+
+    let target = if launcher.exists() {
+        &launcher
+    } else if namespaced_launcher.exists() {
+        &namespaced_launcher
+    } else {
         return Err(format!("{}: not found", launcher.display()));
-    }
-    patch_managed(&launcher, launcher_cmd)?;
+    };
+    patch_managed(target, launcher_cmd)?;
 
     let autostart = xdg("XDG_CONFIG_HOME", ".config")
         .join("autostart")
         .join(&file);
+    let namespaced_autostart = xdg("XDG_CONFIG_HOME", ".config")
+        .join("autostart")
+        .join(&namespaced);
     if autostart.exists() {
         patch_managed(&autostart, launcher_cmd)?;
+    }
+    if namespaced_autostart.exists() {
+        patch_managed(&namespaced_autostart, launcher_cmd)?;
     }
     Ok(())
 }
@@ -258,7 +283,7 @@ fn rewrite_launcher_flatpak(ulid: &str) -> Result<(), String> {
 pub fn remove_launcher(ulid: &str) -> Result<(), String> {
     // firefoxpwa removes its own FFPWA-<ulid>.desktop when a web app is
     // uninstalled. Only clean up the namespaced copies this app created for
-    // Flatpak and AppManager window identity.
+    // sandbox window identity.
     let suffix = format!(".FFPWA-{ulid}.desktop");
 
     for dir in [
@@ -353,6 +378,20 @@ fn patch_managed(path: &Path, launcher_cmd: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn patch_sandboxed_launcher(path: &Path, sandbox_id: &str) -> Result<(), String> {
+    let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let new = old
+        .lines()
+        .map(|line| fix_sandboxed_line(line, sandbox_id))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    if new != old {
+        fs::write(path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 fn fix_flatpak_line(line: &str) -> String {
     if let Some(rest) = line.strip_prefix("StartupWMClass=")
         && rest.starts_with("FFPWA-")
@@ -371,6 +410,18 @@ fn fix_managed_line(line: &str, launcher_cmd: &str) -> String {
     if let Some(rest) = line.strip_prefix("Exec=") {
         if let Some((_, args)) = rest.split_once(" site launch ") {
             return format!("Exec={launcher_cmd} site launch {args}");
+        }
+    }
+    line.to_string()
+}
+
+fn fix_sandboxed_line(line: &str, sandbox_id: &str) -> String {
+    if let Some(rest) = line.strip_prefix("StartupWMClass=") {
+        if let Some(id) = rest.strip_prefix("FFPWA-") {
+            return format!("StartupWMClass={sandbox_id}.FFPWA-{id}");
+        }
+        if let Some((_, id)) = rest.rsplit_once(".FFPWA-") {
+            return format!("StartupWMClass={sandbox_id}.FFPWA-{id}");
         }
     }
     line.to_string()
@@ -444,7 +495,7 @@ mod tests {
 
     #[test]
     fn managed_lines_accept_a_custom_launcher() {
-        let cmd = "/opt/AppManager sandbox-run --id=abc \"--target=/opt/FFPWA Manager\" --";
+        let cmd = "/opt/sandbox-run --id=abc \"--target=/opt/FFPWA Manager\" --";
         assert_eq!(
             fix_managed_line(
                 "Exec=/usr/bin/firefoxpwa site launch abc --protocol %u",
@@ -474,9 +525,9 @@ mod tests {
                 "site.setAttribute('{attribute}', `io.github.ralphocdol.ffpwamanager.FFPWA-${{site.ulid}}`);"
             );
             assert_eq!(
-                fix_system_integration_line(&line, "io.appmanager.sandboxed.FFPWA_Manager."),
+                fix_system_integration_line(&line, "com.example.sandbox.FFPWA_Manager."),
                 format!(
-                    "site.setAttribute('{attribute}', `io.appmanager.sandboxed.FFPWA_Manager.FFPWA-${{site.ulid}}`);"
+                    "site.setAttribute('{attribute}', `com.example.sandbox.FFPWA_Manager.FFPWA-${{site.ulid}}`);"
                 )
             );
         }
@@ -487,32 +538,18 @@ mod tests {
     }
 
     #[test]
-    fn appmanager_sandbox_ids_come_from_the_cache_dir() {
+    fn sandboxed_lines_rewrite_startupwmclass() {
         assert_eq!(
-            sandbox_id_from_cache(Path::new(
-                "/home/user/.cache/app-manager/sandbox/io.appmanager.sandboxed.FFPWA_Manager"
-            ))
-            .as_deref(),
-            Some("io.appmanager.sandboxed.FFPWA_Manager")
+            fix_sandboxed_line("StartupWMClass=FFPWA-abc", "io.github.ralphocdol.ffpwamanager"),
+            "StartupWMClass=io.github.ralphocdol.ffpwamanager.FFPWA-abc"
         );
-        assert_eq!(sandbox_id_from_cache(Path::new("/home/user/.cache")), None);
         assert_eq!(
-            sandbox_id_from_cache(Path::new("/home/user/.cache/app-manager/sandbox/other")),
-            None
+            fix_sandboxed_line(
+                "StartupWMClass=old.prefix.FFPWA-abc",
+                "io.github.ralphocdol.ffpwamanager"
+            ),
+            "StartupWMClass=io.github.ralphocdol.ffpwamanager.FFPWA-abc"
         );
-    }
-
-    #[test]
-    fn hidden_launcher_entries_match_the_sandbox_identity() {
-        let entry = hidden_launcher_contents(
-            "io.appmanager.sandboxed.FFPWA_Manager",
-            "abc",
-            "Example",
-            "true",
-        );
-        assert!(entry.contains("Name=Example\n"));
-        assert!(entry.contains("Icon=FFPWA-abc\n"));
-        assert!(entry.contains("StartupWMClass=io.appmanager.sandboxed.FFPWA_Manager.FFPWA-abc\n"));
-        assert!(entry.contains("NoDisplay=true\n"));
+        assert_eq!(fix_sandboxed_line("Name=Example", "io.github.ralphocdol.ffpwamanager"), "Name=Example");
     }
 }

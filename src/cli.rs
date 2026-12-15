@@ -1,8 +1,8 @@
 //! Forwards firefoxpwa CLI commands when the AppImage is used as a launcher.
 //!
-//! AppManager can only sandbox AppImage targets, so web app desktop entries can point
-//! back at this AppImage. Commands that start with a firefoxpwa verb are executed on
-//! the real firefoxpwa binary instead of opening the GUI.
+//! Web app desktop entries can point back at this AppImage so a sandbox launcher
+//! can start the AppImage as its target. Commands that start with a firefoxpwa
+//! verb are executed on the real firefoxpwa binary instead of opening the GUI.
 
 use std::ffi::OsString;
 use std::io;
@@ -43,7 +43,7 @@ pub fn run() {
     }
 
     if let Some(ulid) = site_launch_id(&args)
-        && let Err(error) = crate::launcher::apply_appmanager_identity(Some(ulid))
+        && let Err(error) = crate::launcher::apply_sandbox_identity(Some(ulid))
     {
         eprintln!("could not set up the web app window identity: {error}");
     }
@@ -73,8 +73,8 @@ pub fn run() {
     let program = command.get_program().to_string_lossy().into_owned();
 
     // firefoxpwa starts the browser and exits immediately on Linux. This process
-    // has to outlive it, or AppManager may tear the sandbox down with the browser
-    // still starting. Become a subreaper so the orphaned browser is reparented to
+    // has to outlive it, or an enclosing sandbox may be torn down while the
+    // browser is still starting. Become a subreaper so the orphaned browser is reparented to
     // us, then wait for it to finish.
     #[cfg(target_os = "linux")]
     unsafe {

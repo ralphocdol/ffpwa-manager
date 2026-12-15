@@ -134,12 +134,29 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         move |row| apply_launcher(row, &dialog)
     });
 
-    let example = adw::ActionRow::builder()
-        .title("AppManager example")
-        .subtitle("/path/AppManager sandbox-run --id=<id> \"--target=/path/FFPWA Manager\" --")
-        .use_markup(false)
-        .css_classes(["property"])
+    let sandbox_id_row = adw::EntryRow::builder()
+        .title("Sandbox app ID")
+        .show_apply_button(true)
         .build();
+    sandbox_id_row.set_text(settings::get().sandbox_app_id().unwrap_or(""));
+    sandbox_id_row.set_tooltip_text(Some(
+        "Wayland app ID enforced by the sandbox. Leave empty to use this app's ID.",
+    ));
+    sandbox_id_row.connect_apply({
+        let dialog = dialog.clone();
+        move |row| {
+            let value = row.text().trim().to_string();
+            let mut s = settings::get();
+            s.sandbox_app_id = (!value.is_empty()).then_some(value);
+            settings::set(s);
+            match launcher::apply_launcher_preference() {
+                Ok(()) => dialog.add_toast(adw::Toast::new("Web app window identity updated.")),
+                Err(error) => dialog.add_toast(adw::Toast::new(&format!(
+                    "Could not update web app window identity: {error}"
+                ))),
+            }
+        }
+    });
 
     let group = adw::PreferencesGroup::builder()
         .title("Web app launchers")
@@ -150,7 +167,7 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
         )
         .build();
     group.add(&row);
-    group.add(&example);
+    group.add(&sandbox_id_row);
 
     let page = adw::PreferencesPage::builder()
         .title("Web Apps")

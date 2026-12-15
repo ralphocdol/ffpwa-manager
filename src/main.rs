@@ -29,10 +29,10 @@ fn main() -> glib::ExitCode {
     // before GTK or the application singleton takes over the arguments.
     cli::run();
 
-    // AppManager's sandbox can only tag the whole sandbox with one Wayland
-    // identity. Namespace each web app under it so the compositor keeps their
-    // own icon and grouping.
-    if let Err(error) = launcher::apply_appmanager_identity(None) {
+    // Some sandboxes apply one shared Wayland/window identity to every app.
+    // If a sandbox app ID prefix is provided, namespace web apps under it so
+    // the compositor can keep their icon and grouping.
+    if let Err(error) = launcher::apply_sandbox_identity(None) {
         eprintln!("could not set up the web app window identity: {error}");
     }
 
