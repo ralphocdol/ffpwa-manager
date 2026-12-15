@@ -444,11 +444,11 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     });
 
     let group = adw::PreferencesGroup::builder()
-        .title("Web app launchers")
+        .title("Launch options")
         .description(
-            "Command placed before `site launch` in every web app's desktop entry. \
-             Leave empty to use the default firefoxpwa launcher. Paths with spaces \
-             must use double quotes.",
+            "Override how web apps are launched. The command is placed before \
+             `site launch` in every web app's desktop entry. Leave empty to use \
+             the default firefoxpwa launcher. Paths with spaces must use double quotes.",
         )
         .build();
     group.add(&sandbox_preset);
@@ -460,11 +460,11 @@ fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
     group.add(&apply_row);
 
     let page = adw::PreferencesPage::builder()
-        .title("Web Apps")
+        .title("Launch Options")
         .icon_name(first_icon(&[
-            "web-browser-symbolic",
-            "applications-internet-symbolic",
-            "network-workgroup-symbolic",
+            "system-run-symbolic",
+            "media-playback-start-symbolic",
+            "application-x-executable-symbolic",
         ]))
         .build();
     page.add(&group);
