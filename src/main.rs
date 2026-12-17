@@ -438,6 +438,30 @@ fn main() -> glib::ExitCode {
             }
         });
 
+        // Shift+left-click a card to launch the web app directly
+        content.connect_app_launched({
+            let content = content.clone();
+            move |app| {
+                let id = app.ulid.clone();
+                let banner = content.banner.clone();
+                glib::spawn_future_local(async move {
+                    let result = gio::spawn_blocking(move || connector::launch_site(&id)).await;
+                    match result {
+                        Ok(Ok(())) => {}
+                        other => {
+                            let message = match other {
+                                Ok(Err(e)) => e,
+                                _ => "The launch task failed unexpectedly".to_string(),
+                            };
+                            banner.set_title(&message);
+                            banner.set_button_label(None);
+                            banner.set_revealed(true);
+                        }
+                    }
+                });
+            }
+        });
+
         let ffpwa = gio::SimpleAction::new("firefoxpwa", None);
         ffpwa.connect_activate({
             let window = window.clone();
