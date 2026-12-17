@@ -357,43 +357,53 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
         }
     });
 
-    let apply_row = adw::ActionRow::builder()
-        .title("Update all web apps")
-        .subtitle("Save the launcher prefix and re-register every web app with the system.")
-        .build();
-    let apply_button = gtk::Button::builder()
-        .label("Update")
-        .valign(gtk::Align::Center)
-        .build();
-    apply_row.add_suffix(&apply_button);
-    apply_row.set_activatable_widget(Some(&apply_button));
-    shared.action_buttons.add_widget(&apply_button);
-    apply_button.connect_clicked({
+    let make_update_row = {
         let dialog = dialog.clone();
         let row = row.clone();
         let sandbox_preset = sandbox_preset.clone();
         let on_changed = Rc::clone(&on_changed);
-        move |button| {
-            if launch_options_visible() {
-                let mut s = settings::get();
-                let preset = sandbox_preset.selected();
-                let name = match preset {
-                    1 => "appmanager",
-                    2 => "custom",
-                    _ => "none",
-                };
-                let cmd = row.text().trim().to_string();
-                let entry = match name {
-                    "none" => &mut s.launcher.none,
-                    "appmanager" => &mut s.launcher.appmanager,
-                    _ => &mut s.launcher.custom,
-                };
-                entry.launcher_command = (!cmd.is_empty()).then_some(cmd);
-                settings::set(s);
-            }
-            super::maintenance::confirm_update_all_sites(&dialog, button, Some(Rc::clone(&on_changed)));
+        let action_buttons = shared.action_buttons.clone();
+        move |subtitle: &str, save_prefix: bool| {
+            let apply_row = adw::ActionRow::builder()
+                .title("Update all web apps")
+                .subtitle(subtitle)
+                .build();
+            let apply_button = gtk::Button::builder()
+                .label("Update")
+                .valign(gtk::Align::Center)
+                .build();
+            apply_row.add_suffix(&apply_button);
+            apply_row.set_activatable_widget(Some(&apply_button));
+            action_buttons.add_widget(&apply_button);
+            apply_button.connect_clicked({
+                let dialog = dialog.clone();
+                let row = row.clone();
+                let sandbox_preset = sandbox_preset.clone();
+                let on_changed = Rc::clone(&on_changed);
+                move |button| {
+                    if save_prefix && launch_options_visible() {
+                        let mut s = settings::get();
+                        let preset = sandbox_preset.selected();
+                        let name = match preset {
+                            1 => "appmanager",
+                            2 => "custom",
+                            _ => "none",
+                        };
+                        let cmd = row.text().trim().to_string();
+                        let entry = match name {
+                            "none" => &mut s.launcher.none,
+                            "appmanager" => &mut s.launcher.appmanager,
+                            _ => &mut s.launcher.custom,
+                        };
+                        entry.launcher_command = (!cmd.is_empty()).then_some(cmd);
+                        settings::set(s);
+                    }
+                    super::maintenance::confirm_update_all_sites(&dialog, button, Some(Rc::clone(&on_changed)));
+                }
+            });
+            apply_row
         }
-    });
+    };
 
     let group = adw::PreferencesGroup::builder()
         .title("Launch Options")
@@ -409,10 +419,23 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
     group.add(&sandbox_run_id);
     group.add(&sandbox_target);
     group.add(&row);
-    group.set_visible(launch_options_visible());
+
+    let visible = launch_options_visible();
+    let apply_row = make_update_row(
+        "Save the launcher prefix and re-register every web app with the system.",
+        true,
+    );
+    group.add(&apply_row);
+    group.set_visible(visible);
     *shared.launch_ui.borrow_mut() = Some(group.clone());
 
-    let actions = super::maintenance::build(shared, Some(&apply_row));
+    let action_row = make_update_row("Re-register every web app with the system.", false);
+    action_row.set_visible(!visible);
+    *shared.update_all_action_row.borrow_mut() = Some(action_row.clone());
+
+    let actions = super::maintenance::build(shared);
+    actions.add(&action_row);
+
     let page = adw::PreferencesPage::builder()
         .title("Launching")
         .icon_name(first_icon(&[

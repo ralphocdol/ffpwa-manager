@@ -67,21 +67,12 @@ pub fn confirm_update_all_sites(
     });
 }
 
-pub(super) fn build(
-    shared: &Shared,
-    update_all_row: Option<&adw::ActionRow>,
-) -> adw::PreferencesGroup {
+pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {
     let dialog = shared.dialog.clone();
 
     // Bulk maintenance actions, mirroring the PWAsForFirefox extension.
     let actions = adw::PreferencesGroup::builder()
-        .title("Actions")
-        .description("Maintenance actions provided by the firefoxpwa connector.")
         .build();
-
-    if let Some(row) = update_all_row {
-        actions.add(row);
-    }
 
     let patch_all_row = adw::ActionRow::builder()
         .title("Patch profiles and runtime")

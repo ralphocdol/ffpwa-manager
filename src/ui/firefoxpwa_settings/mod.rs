@@ -52,6 +52,7 @@ pub(super) struct Shared {
     pub scope_warning: adw::Banner,
     pub connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>>,
     pub launch_ui: Rc<RefCell<Option<adw::PreferencesGroup>>>,
+    pub update_all_action_row: Rc<RefCell<Option<adw::ActionRow>>>,
     pub parent_window: Option<gtk::Window>,
 }
 
@@ -85,6 +86,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     let connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>> =
         Rc::new(RefCell::new(None));
     let launch_ui = Rc::new(RefCell::new(None));
+    let update_all_action_row = Rc::new(RefCell::new(None));
 
     let shared = Shared {
         dialog: dialog.clone(),
@@ -94,6 +96,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         scope_warning,
         connector_ui,
         launch_ui,
+        update_all_action_row,
         parent_window,
     };
 
