@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::detect;
 use crate::profiles::App;
+use crate::ui::util::first_icon;
 
 use super::Form;
 
@@ -135,14 +136,25 @@ impl Preview {
     fn show_default(&self) {
         self.showing_override.set(false);
         match &*self.default_icon.borrow() {
-            DefaultIcon::Theme(name) => self.icon.set_icon_name(Some(name)),
+            DefaultIcon::Theme(name) => {
+                let icon_name = first_icon(&[
+                    name.as_str(),
+                    "applications-internet-symbolic",
+                    "web-browser-symbolic",
+                ]);
+                self.icon.set_icon_name(Some(icon_name));
+            }
             DefaultIcon::Texture(texture) => self.icon.set_paintable(Some(texture)),
         }
     }
 
     fn show_broken(&self) {
         self.showing_override.set(true);
-        self.icon.set_icon_name(Some("image-missing-symbolic"));
+        self.icon.set_icon_name(Some(first_icon(&[
+            "image-missing-symbolic",
+            "dialog-question-symbolic",
+            "applications-internet-symbolic",
+        ])));
     }
 
     pub(super) fn set_default_from_bytes(&self, bytes: Option<&[u8]>) {

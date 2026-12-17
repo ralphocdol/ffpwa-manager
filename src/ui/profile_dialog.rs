@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::connector;
 use crate::profiles::Profile;
+use crate::ui::util::first_icon;
 
 const DEFAULT_PROFILE: &str = "00000000000000000000000000";
 
@@ -24,7 +25,10 @@ fn id_group(profile: &Profile) -> adw::PreferencesGroup {
         .build();
 
     let copy = gtk::Button::builder()
-        .icon_name("edit-copy-symbolic")
+        .icon_name(first_icon(&[
+            "edit-copy-symbolic",
+            "edit-select-all-symbolic",
+        ]))
         .tooltip_text("Copy ID")
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
@@ -32,10 +36,16 @@ fn id_group(profile: &Profile) -> adw::PreferencesGroup {
     let ulid = profile.ulid.clone();
     copy.connect_clicked(move |btn| {
         btn.clipboard().set_text(&ulid);
-        btn.set_icon_name("object-select-symbolic");
+        btn.set_icon_name(first_icon(&[
+            "object-select-symbolic",
+            "emblem-ok-symbolic",
+        ]));
         let btn = btn.clone();
         glib::timeout_add_seconds_local_once(1, move || {
-            btn.set_icon_name("edit-copy-symbolic");
+            btn.set_icon_name(first_icon(&[
+                "edit-copy-symbolic",
+                "edit-select-all-symbolic",
+            ]));
         });
     });
     id_row.add_suffix(&copy);
@@ -96,7 +106,10 @@ fn delete_control(
 
     let popover = gtk::Popover::builder().child(&body).build();
     let button = gtk::MenuButton::builder()
-        .icon_name("user-trash-symbolic")
+        .icon_name(first_icon(&[
+            "user-trash-symbolic",
+            "edit-delete-symbolic",
+        ]))
         .tooltip_text(if is_default {
             "Reset profile"
         } else {

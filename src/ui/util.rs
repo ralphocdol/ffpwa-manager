@@ -3,7 +3,7 @@ use libadwaita as adw;
 
 /// The first icon name the current icon theme actually has.
 /// Themes ship different names, and a missing one can leave a button empty.
-pub fn first_icon(candidates: &[&'static str]) -> &'static str {
+pub fn first_icon<'a>(candidates: &[&'a str]) -> &'a str {
     let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
     candidates
         .iter()

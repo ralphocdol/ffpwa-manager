@@ -3,6 +3,7 @@ use super::info_row;
 use crate::connector;
 use crate::native;
 use crate::settings;
+use crate::ui::util::first_icon;
 use adw::gtk;
 use adw::prelude::*;
 use adw::{gio, glib};
@@ -175,7 +176,10 @@ pub(super) fn build(shared: &Shared) -> Runtime {
     });
     let runtime_row = info_row("Firefox runtime", "Loading…");
     let runtime_open = gtk::Button::builder()
-        .icon_name("folder-open-symbolic")
+        .icon_name(first_icon(&[
+            "folder-open-symbolic",
+            "document-open-symbolic",
+        ]))
         .valign(gtk::Align::Center)
         .tooltip_text("Open runtime directory")
         .build();

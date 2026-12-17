@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use crate::connector::{self, SiteUpdate};
 use crate::profiles::App;
+use crate::ui::util::first_icon;
 
 use super::{Form, custom_or_none, opt};
 
@@ -59,7 +60,10 @@ pub(super) fn wire_edit(
 
     // Launch the web app without leaving the dialog
     let launch_btn = gtk::Button::builder()
-        .icon_name("external-link-symbolic")
+        .icon_name(first_icon(&[
+            "external-link-symbolic",
+            "web-browser-symbolic",
+        ]))
         .tooltip_text("Launch web app")
         .css_classes(["raised"])
         .build();
@@ -149,7 +153,10 @@ pub(super) fn wire_edit(
     body.append(&confirm);
     let popover = gtk::Popover::builder().child(&body).build();
     let delete_btn = gtk::MenuButton::builder()
-        .icon_name("user-trash-symbolic")
+        .icon_name(first_icon(&[
+            "user-trash-symbolic",
+            "edit-delete-symbolic",
+        ]))
         .tooltip_text("Delete web app")
         .popover(&popover)
         .css_classes(["raised", "destructive-action"])

@@ -111,6 +111,7 @@ impl Form {
         let icon_file_btn = gtk::Button::builder()
             .icon_name(first_icon(&[
                 "image-x-generic-symbolic",
+                "insert-image-symbolic",
                 "document-new-symbolic",
             ]))
             .tooltip_text("Use an embedded image")
@@ -198,7 +199,10 @@ fn edit_info_group(app: &App, profile_name: &str) -> adw::PreferencesGroup {
         .css_classes(["property"])
         .build();
     let copy = gtk::Button::builder()
-        .icon_name("edit-copy-symbolic")
+        .icon_name(first_icon(&[
+            "edit-copy-symbolic",
+            "edit-select-all-symbolic",
+        ]))
         .tooltip_text("Copy ID")
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
@@ -206,10 +210,16 @@ fn edit_info_group(app: &App, profile_name: &str) -> adw::PreferencesGroup {
     let ulid = app.ulid.clone();
     copy.connect_clicked(move |btn| {
         btn.clipboard().set_text(&ulid);
-        btn.set_icon_name("object-select-symbolic");
+        btn.set_icon_name(first_icon(&[
+            "object-select-symbolic",
+            "emblem-ok-symbolic",
+        ]));
         let btn = btn.clone();
         glib::timeout_add_seconds_local_once(1, move || {
-            btn.set_icon_name("edit-copy-symbolic");
+            btn.set_icon_name(first_icon(&[
+                "edit-copy-symbolic",
+                "edit-select-all-symbolic",
+            ]));
         });
     });
     id_row.add_suffix(&copy);

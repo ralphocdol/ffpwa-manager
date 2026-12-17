@@ -49,7 +49,10 @@ impl Content {
             .build();
 
         let empty_search = adw::StatusPage::builder()
-            .icon_name("edit-find-symbolic")
+            .icon_name(first_icon(&[
+                "edit-find-symbolic",
+                "system-search-symbolic",
+            ]))
             .title("No Results Found")
             .description("Try a different search.")
             .vexpand(true)
@@ -100,7 +103,11 @@ impl Content {
 
         let toolbar = adw::ToolbarView::new();
         let edit_button = gtk::Button::builder()
-            .icon_name("document-edit-symbolic")
+            .icon_name(first_icon(&[
+                "document-edit-symbolic",
+                "edit-symbolic",
+                "document-properties-symbolic",
+            ]))
             .tooltip_text("Edit profile")
             .visible(false)
             .build();
@@ -134,7 +141,10 @@ impl Content {
         search_bar.connect_entry(&bar_search_entry);
 
         let search_toggle = gtk::ToggleButton::builder()
-            .icon_name("edit-find-symbolic")
+            .icon_name(first_icon(&[
+                "edit-find-symbolic",
+                "system-search-symbolic",
+            ]))
             .tooltip_text("Search web apps (Ctrl+F or /)")
             .visible(false)
             .build();
@@ -151,7 +161,11 @@ impl Content {
         add_menu.append(Some("Create a new profile"), Some("app.add-profile"));
 
         let add_button = gtk::MenuButton::builder()
-            .icon_name("window-new-symbolic")
+            .icon_name(first_icon(&[
+                "window-new-symbolic",
+                "list-add-symbolic",
+                "value-increase-symbolic",
+            ]))
             .tooltip_text("Add")
             .menu_model(&add_menu)
             .build();
@@ -167,7 +181,10 @@ impl Content {
         menu.append_section(None, &about_section);
 
         let menu_button = gtk::MenuButton::builder()
-            .icon_name("open-menu-symbolic")
+            .icon_name(first_icon(&[
+                "open-menu-symbolic",
+                "view-more-symbolic",
+            ]))
             .tooltip_text("Main menu")
             .menu_model(&menu)
             .primary(true)
@@ -375,8 +392,14 @@ fn matches_query(app: &App, query: &str) -> bool {
 }
 
 fn card(app: &App) -> gtk::Box {
+    let app_icon = format!("FFPWA-{}", app.ulid);
+    let icon_name = first_icon(&[
+        app_icon.as_str(),
+        "applications-internet-symbolic",
+        "web-browser-symbolic",
+    ]);
     let icon = gtk::Image::builder()
-        .icon_name(format!("FFPWA-{}", app.ulid))
+        .icon_name(icon_name)
         .pixel_size(48)
         .valign(gtk::Align::Center)
         .build();
