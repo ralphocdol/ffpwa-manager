@@ -48,10 +48,8 @@ pub fn call(cmd: &str, params: Value) -> Result<Value, String> {
 
     let response: Value = serde_json::from_slice(&buf).map_err(|e| e.to_string())?;
     if response["type"] == "Error" {
-        return Err(response["data"]
-            .as_str()
-            .unwrap_or("unknown error")
-            .to_string());
+        let message = response["data"].as_str().unwrap_or("unknown error");
+        return Err(format!("firefoxpwa: {message}"));
     }
     Ok(response)
 }
@@ -77,7 +75,7 @@ pub fn create_profile(name: Option<String>, description: Option<String>) -> Resu
     response["data"]
         .as_str()
         .map(str::to_string)
-        .ok_or_else(|| "no profile id in response".to_string())
+        .ok_or_else(|| "firefoxpwa: no profile id in response".to_string())
 }
 
 #[derive(Debug, Clone)]
@@ -194,7 +192,7 @@ pub fn install_site(s: SiteInstall) -> Result<String, String> {
     let id = response["data"]
         .as_str()
         .map(str::to_string)
-        .ok_or_else(|| "no web app id in response".to_string())?;
+        .ok_or_else(|| "firefoxpwa: no web app id in response".to_string())?;
     let settings = crate::settings::get();
     if settings.uses_managed() {
         crate::launcher::rewrite_launcher(&id)?;
