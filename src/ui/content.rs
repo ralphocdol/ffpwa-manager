@@ -325,17 +325,14 @@ impl Content {
             }
             shown_count += 1;
 
-            let (card, icon, spinner) = card(app);
+            let (card, icon) = card(app);
             card.add_css_class("activatable");
             card.set_cursor_from_name(Some("pointer"));
 
             let handler = Rc::clone(&self.on_activate);
             let launch_handler = Rc::clone(&self.on_launch);
             let app = App::clone(app);
-            let card_for_click = card.clone();
             let icon_for_click = icon.clone();
-            let spinner_for_click = spinner.clone();
-            let spin_token = Rc::new(Cell::new(0u32));
 
             let last_click = Rc::new(RefCell::new(std::time::Instant::now()));
             let click = gtk::GestureClick::new();
@@ -344,29 +341,7 @@ impl Content {
                     .current_event_state()
                     .contains(gtk::gdk::ModifierType::SHIFT_MASK);
                 if shift && gesture.current_button() == gtk::gdk::BUTTON_PRIMARY {
-                    let token = spin_token.get().wrapping_add(1);
-                    spin_token.set(token);
-                    card_for_click.set_cursor_from_name(Some("progress"));
-                    icon_for_click.set_opacity(0.25);
-                    spinner_for_click.set_opacity(1.0);
-                    spinner_for_click.set_spinning(false);
-                    spinner_for_click.set_spinning(true);
-                    let card_to_reset = card_for_click.clone();
-                    let icon_to_reset = icon_for_click.clone();
-                    let spinner_to_stop = spinner_for_click.clone();
-                    let spin_token_for_timeout = Rc::clone(&spin_token);
-                    gtk::glib::timeout_add_local_once(
-                        std::time::Duration::from_millis(900),
-                        move || {
-                            if spin_token_for_timeout.get() != token {
-                                return;
-                            }
-                            spinner_to_stop.set_spinning(false);
-                            spinner_to_stop.set_opacity(0.0);
-                            icon_to_reset.set_opacity(1.0);
-                            card_to_reset.set_cursor_from_name(Some("pointer"));
-                        },
-                    );
+                    animate_launch(&icon_for_click);
                     if let Some(f) = launch_handler.borrow().as_ref() {
                         f(&app);
                     }
@@ -434,7 +409,29 @@ fn matches_query(app: &App, query: &str) -> bool {
             .any(|k| k.to_lowercase().contains(query))
 }
 
-fn card(app: &App) -> (gtk::Box, gtk::Image, gtk::Spinner) {
+fn animate_launch(icon: &gtk::Image) {
+    let base = icon.margin_start();
+    let widget = icon.clone();
+    let target = adw::CallbackAnimationTarget::new(move |v| {
+        let offset = (v * std::f64::consts::PI * 6.0).sin() * 4.0 * (1.0 - v);
+        widget.set_margin_start(base + offset.round() as i32);
+    });
+    let animation = adw::TimedAnimation::builder()
+        .widget(icon)
+        .duration(350)
+        .easing(adw::Easing::Linear)
+        .value_from(0.0)
+        .value_to(1.0)
+        .target(&target)
+        .build();
+    let widget_done = icon.clone();
+    animation.connect_done(move |_| {
+        widget_done.set_margin_start(base);
+    });
+    animation.play();
+}
+
+fn card(app: &App) -> (gtk::Box, gtk::Image) {
     let app_icon = format!("FFPWA-{}", app.ulid);
     let icon_name = first_icon(&[
         app_icon.as_str(),
@@ -446,16 +443,6 @@ fn card(app: &App) -> (gtk::Box, gtk::Image, gtk::Spinner) {
         .pixel_size(48)
         .valign(gtk::Align::Center)
         .build();
-
-    let spinner = gtk::Spinner::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(32)
-        .height_request(32)
-        .opacity(0.0)
-        .build();
-    let icon_overlay = gtk::Overlay::builder().child(&icon).build();
-    icon_overlay.add_overlay(&spinner);
 
     let name = gtk::Label::builder()
         .label(app.display_name())
@@ -492,11 +479,11 @@ fn card(app: &App) -> (gtk::Box, gtk::Image, gtk::Spinner) {
         .height_request(84)
         .css_classes(["card"])
         .build();
-    icon_overlay.set_margin_start(14);
+    icon.set_margin_start(14);
     text.set_margin_end(30);
-    card.append(&icon_overlay);
+    card.append(&icon);
     card.append(&text);
-    (card, icon, spinner)
+    (card, icon)
 }
 
 #[cfg(test)]
