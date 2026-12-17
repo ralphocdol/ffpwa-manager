@@ -18,7 +18,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
 fn appearance_page() -> adw::PreferencesPage {
     let current = settings::get().text_scale_percent();
 
-    let adjustment = gtk::Adjustment::new(current as f64, 50.0, 200.0, 5.0, 10.0, 0.0);
+    let adjustment = gtk::Adjustment::new(current as f64, 70.0, 140.0, 5.0, 10.0, 0.0);
     let row = adw::SpinRow::builder()
         .title("Font scale")
         .subtitle("Adjust all text in the app")
@@ -57,6 +57,7 @@ fn appearance_page() -> adw::PreferencesPage {
             "applications-font-symbolic",
             "font-x-generic-symbolic",
         ]))
+        .height_request(200)
         .build();
     page.add(&group);
     page
