@@ -82,9 +82,9 @@ fn compose_sandbox_launcher_command(
 }
 
 fn web_apps_page(dialog: &adw::PreferencesDialog) -> adw::PreferencesPage {
-    // Launcher command row (read-only display).
+    // Launcher prefix row (read-only display).
     let row = adw::EntryRow::builder()
-        .title("Launcher command")
+        .title("Launcher prefix")
         .build();
     let default_text = std::env::var_os("APPIMAGE")
         .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
