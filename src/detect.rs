@@ -33,6 +33,11 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Result<(String, String), String> {
     let mut resp = agent
         .get(url)
         .header("User-Agent", UA)
+        .header(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,application/manifest+json,application/json,*/*;q=0.8",
+        )
+        .header("Accept-Language", "en-US,en;q=0.9")
         .call()
         .map_err(|e| e.to_string())?;
     let final_url = resp.get_uri().to_string();
@@ -163,6 +168,8 @@ fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
     let mut resp = agent
         .get(url)
         .header("User-Agent", UA)
+        .header("Accept", "image/*,*/*;q=0.8")
+        .header("Accept-Language", "en-US,en;q=0.9")
         .call()
         .map_err(|e| e.to_string())?;
     resp.body_mut().read_to_vec().map_err(|e| e.to_string())
