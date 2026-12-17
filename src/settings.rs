@@ -171,6 +171,9 @@ impl Settings {
 
     /// Custom web app launcher command for the given preset, without surrounding whitespace.
     pub fn launcher_command(&self, preset: &str) -> Option<&str> {
+        if !self.uses_managed() {
+            return None;
+        }
         let entry = match preset {
             "none" => &self.launcher.none,
             "appmanager" => &self.launcher.appmanager,
@@ -378,6 +381,7 @@ mod tests {
         assert_eq!(empty.launch_command(), None);
 
         let custom = Settings {
+            binary_source: BinarySource::Managed,
             launcher: LauncherPresets {
                 custom: LauncherPresetEntry {
                     launcher_command: Some(" /path/launcher --flag ".to_string()),
@@ -390,6 +394,12 @@ mod tests {
         };
         assert_eq!(custom.launch_command(), Some("/path/launcher --flag"));
         assert!(custom.rewrites_launchers());
+        let system = Settings {
+            binary_source: BinarySource::System,
+            ..custom.clone()
+        };
+        assert_eq!(system.launch_command(), None);
+        assert!(!system.rewrites_launchers());
     }
 
     #[test]

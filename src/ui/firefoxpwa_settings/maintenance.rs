@@ -4,12 +4,11 @@ use adw::gtk;
 use adw::prelude::*;
 use adw::{gio, glib};
 use libadwaita as adw;
-use std::rc::Rc;
 
 pub fn confirm_update_all_sites(
     dialog: &adw::PreferencesDialog,
     button: &gtk::Button,
-    on_changed: Option<Rc<dyn Fn()>>,
+    on_changed: Option<std::rc::Rc<dyn Fn()>>,
 ) {
     let manifest_check = gtk::CheckButton::builder()
         .label("Perform manifest updates")
@@ -68,9 +67,11 @@ pub fn confirm_update_all_sites(
     });
 }
 
-pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {
+pub(super) fn build(
+    shared: &Shared,
+    update_all_row: Option<&adw::ActionRow>,
+) -> adw::PreferencesGroup {
     let dialog = shared.dialog.clone();
-    let on_changed = Rc::clone(&shared.on_changed);
 
     // Bulk maintenance actions, mirroring the PWAsForFirefox extension.
     let actions = adw::PreferencesGroup::builder()
@@ -78,15 +79,9 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {
         .description("Maintenance actions provided by the firefoxpwa connector.")
         .build();
 
-    let update_all_row = adw::ActionRow::builder()
-        .title("Update all web apps")
-        .subtitle("Refresh manifests and icons, then re-register every web app with the system.")
-        .build();
-    let update_all_button = gtk::Button::builder()
-        .label("Update")
-        .valign(gtk::Align::Center)
-        .build();
-    update_all_row.add_suffix(&update_all_button);
+    if let Some(row) = update_all_row {
+        actions.add(row);
+    }
 
     let patch_all_row = adw::ActionRow::builder()
         .title("Patch profiles and runtime")
@@ -97,20 +92,9 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesGroup {
         .valign(gtk::Align::Center)
         .build();
     patch_all_row.add_suffix(&patch_all_button);
-    shared.action_buttons.add_widget(&update_all_button);
     shared.action_buttons.add_widget(&patch_all_button);
 
-    actions.add(&update_all_row);
     actions.add(&patch_all_row);
-
-    update_all_button.connect_clicked({
-        let dialog = dialog.clone();
-        let button = update_all_button.clone();
-        let on_changed = Rc::clone(&on_changed);
-        move |_| {
-            confirm_update_all_sites(&dialog, &button, Some(Rc::clone(&on_changed)));
-        }
-    });
 
     patch_all_button.connect_clicked({
         let dialog = dialog.clone();

@@ -372,8 +372,10 @@ pub(super) fn build(shared: &Shared, runtime: &Runtime) -> Sources {
     open_managed.set_visible(current.uses_managed());
     rpm_row.set_visible(current.uses_managed());
 
+    let launch_ui = Rc::clone(&shared.launch_ui);
     source_dropdown.connect_selected_notify({
         let dialog = dialog.clone();
+        let launch_ui = Rc::clone(&launch_ui);
         let data_row = data_row.clone();
         let sys_row = sys_row.clone();
         let connector_row = connector_row.clone();
@@ -417,6 +419,9 @@ pub(super) fn build(shared: &Shared, runtime: &Runtime) -> Sources {
             update_source_subtitle(&s);
             open_managed.set_visible(s.uses_managed());
             rpm_row.set_visible(s.uses_managed());
+            if let Some(group) = launch_ui.borrow().as_ref() {
+                group.set_visible(super::launch::launch_options_visible());
+            }
             on_changed();
             reload();
         }
