@@ -51,7 +51,7 @@ pub fn apply_text_scale(percent: u32) {
     };
 
     BASE_DPI.with(|base| {
-        // Nothing to do at 100% until we have changed something
+        // No changes needed at 100% before scaling has been applied.
         if percent == 100 && base.get().is_none() {
             return;
         }
