@@ -481,6 +481,7 @@ fn main() -> glib::ExitCode {
             }
         });
         app.add_action(&ffpwa);
+        app.set_accels_for_action("app.firefoxpwa", &["<Primary>period"]);
 
         let preferences = gio::SimpleAction::new("preferences", None);
         preferences.connect_activate({
