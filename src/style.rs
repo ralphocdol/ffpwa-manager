@@ -29,7 +29,7 @@ pub fn load_css() {
 }
 
 thread_local! {
-    /// The system's font DPI as it was before we touched it
+    /// System font DPI value before text scaling was applied.
     static BASE_DPI: Cell<Option<i32>> = const { Cell::new(None) };
 }
 
