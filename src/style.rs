@@ -18,6 +18,12 @@ pub fn load_css() {
           banner.warning {
             --banner-color: var(--warning-bg-color);
           }
+
+          .launcher-prefix-view,
+          .launcher-prefix-view > text,
+          .launcher-prefix-view > border {
+            background: transparent;
+          }
         ",
     );
 

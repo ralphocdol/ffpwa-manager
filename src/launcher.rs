@@ -58,11 +58,17 @@ pub fn sync_managed_launcher_env() -> Result<(), String> {
 
 pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
     let settings = crate::settings::get();
-    if crate::runtime::runtime() == crate::runtime::Runtime::Flatpak {
+    let runtime = crate::runtime::runtime();
+    if runtime == crate::runtime::Runtime::Flatpak {
         return rewrite_launcher_flatpak(ulid);
     }
     if let Some(command) = settings.launch_command() {
         return rewrite_launcher_managed(ulid, command);
+    }
+    if runtime == crate::runtime::Runtime::AppImage
+        && let Some(command) = self_launcher()
+    {
+        return rewrite_launcher_managed(ulid, &command);
     }
     if settings.uses_managed() {
         sync_managed_launcher_env()?;
@@ -70,6 +76,17 @@ pub fn rewrite_launcher(ulid: &str) -> Result<(), String> {
         return rewrite_launcher_managed(ulid, &launcher.to_string_lossy());
     }
     Ok(())
+}
+
+/// The running app itself, quoted for a desktop entry `Exec=` line.
+pub fn self_launcher() -> Option<String> {
+    let path = ["APPIMAGE", "ARGV0"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .map(PathBuf::from)
+        .find(|path| path.is_absolute() && !path.as_os_str().is_empty())
+        .or_else(|| env::current_exe().ok());
+    path.map(|path| exec_quote(&path.to_string_lossy()))
 }
 
 /// Some sandboxes give every launched app the same app/window identity.
@@ -235,6 +252,20 @@ pub fn exec_quote(value: &str) -> String {
     )
 }
 
+/// Turns a multi-line launcher prefix into the single line `Exec=` requires.
+/// A trailing backslash is treated as a shell-style line continuation.
+fn normalize_launcher_command(command: &str) -> String {
+    command
+        .lines()
+        .map(|line| {
+            let line = line.trim();
+            line.strip_suffix('\\').unwrap_or(line).trim_end()
+        })
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn rewrite_launcher_managed(ulid: &str, launcher_cmd: &str) -> Result<(), String> {
     let file = format!("FFPWA-{ulid}.desktop");
     let namespaced = format!("{WMCLASS_PREFIX}{file}");
@@ -388,10 +419,11 @@ fn patch_flatpak(path: &Path) -> Result<(), String> {
 }
 
 fn patch_managed(path: &Path, launcher_cmd: &str) -> Result<(), String> {
+    let launcher_cmd = normalize_launcher_command(launcher_cmd);
     let old = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let new = old
         .lines()
-        .map(|line| fix_managed_line(line, launcher_cmd))
+        .map(|line| fix_managed_line(line, &launcher_cmd))
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
@@ -535,6 +567,16 @@ mod tests {
     fn exec_values_are_quoted_for_desktop_entries() {
         assert_eq!(exec_quote("/opt/FFPWA Manager"), "\"/opt/FFPWA Manager\"");
         assert_eq!(exec_quote("a\"b`c$d\\e%f"), "\"a\\\"b\\`c\\$d\\\\e%%f\"");
+    }
+
+    #[test]
+    fn multiline_launcher_prefixes_become_one_exec_line() {
+        let command =
+            "  /opt/sandbox-run \\\n    --id=abc \\\n    \"--target=/opt/FFPWA Manager\" --\n";
+        assert_eq!(
+            normalize_launcher_command(command),
+            "/opt/sandbox-run --id=abc \"--target=/opt/FFPWA Manager\" --"
+        );
     }
 
     #[test]

@@ -170,8 +170,9 @@ impl Settings {
     }
 
     /// Custom web app launcher command for the given preset, without surrounding whitespace.
+    /// The `none` preset always uses the default launcher, so any saved value is ignored.
     pub fn launcher_command(&self, preset: &str) -> Option<&str> {
-        if !self.uses_managed() {
+        if !self.uses_managed() || preset == "none" {
             return None;
         }
         let entry = match preset {
@@ -205,7 +206,7 @@ impl Settings {
 
     /// Whether installed web app launchers need to be rewritten.
     pub fn rewrites_launchers(&self) -> bool {
-        self.uses_managed() || self.launch_command().is_some()
+        runtime() == Runtime::AppImage || self.uses_managed() || self.launch_command().is_some()
     }
 
     pub fn default_connector() -> PathBuf {
@@ -379,6 +380,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(empty.launch_command(), None);
+
+        let stale_none = Settings {
+            binary_source: BinarySource::Managed,
+            launcher: LauncherPresets {
+                none: LauncherPresetEntry {
+                    launcher_command: Some("/old/launcher".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(stale_none.launch_command(), None);
 
         let custom = Settings {
             binary_source: BinarySource::Managed,

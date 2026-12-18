@@ -293,9 +293,12 @@ pub fn remove_profile(id: &str) -> Result<(), String> {
 }
 
 pub fn launch_site(id: &str) -> Result<(), String> {
-    // A launcher command may sandbox the app. Going through the desktop entry
-    // from here would nest a second sandbox, so launch it in this sandbox instead.
-    if crate::settings::get().launch_command().is_some() {
+    // A launcher command may sandbox the app, and the AppImage is its own
+    // launcher. Going through the desktop entry from here would nest a second
+    // sandbox/AppImage, so launch it in this sandbox instead.
+    if crate::runtime::runtime() == crate::runtime::Runtime::AppImage
+        || crate::settings::get().launch_command().is_some()
+    {
         call("LaunchSite", json!({ "id": id }))?;
         return Ok(());
     }

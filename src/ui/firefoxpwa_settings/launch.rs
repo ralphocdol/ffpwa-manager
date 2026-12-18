@@ -11,6 +11,85 @@ pub(super) fn launch_options_visible() -> bool {
     s.uses_managed() && crate::runtime::runtime() != crate::runtime::Runtime::Flatpak
 }
 
+#[derive(Clone)]
+struct LauncherPrefix {
+    row: adw::PreferencesRow,
+    view: gtk::TextView,
+    reset: gtk::Button,
+}
+
+impl LauncherPrefix {
+    fn text(&self) -> String {
+        let buffer = self.view.buffer();
+        let start = buffer.start_iter();
+        let end = buffer.end_iter();
+        buffer.text(&start, &end, false).to_string()
+    }
+
+    fn set_text(&self, text: &str) {
+        self.view.buffer().set_text(text);
+    }
+
+    fn set_editable(&self, editable: bool) {
+        self.view.set_editable(editable);
+        self.reset.set_visible(editable);
+    }
+}
+
+fn build_launcher_prefix() -> LauncherPrefix {
+    let view = gtk::TextView::builder()
+        .editable(true)
+        .monospace(true)
+        .wrap_mode(gtk::WrapMode::Char)
+        .build();
+    view.add_css_class("launcher-prefix-view");
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(&view)
+        .min_content_height(96)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+
+    let title = gtk::Label::builder()
+        .label("Launcher prefix")
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .hexpand(true)
+        .build();
+    title.add_css_class("title");
+    let reset = gtk::Button::builder()
+        .icon_name("edit-undo-symbolic")
+        .valign(gtk::Align::Center)
+        .build();
+    let header = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .build();
+    header.append(&title);
+    header.append(&reset);
+
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    content.append(&header);
+    content.append(&scrolled);
+
+    let row = adw::PreferencesRow::builder()
+        .title("Launcher prefix")
+        .build();
+    row.set_child(Some(&content));
+    row.set_tooltip_text(Some(
+        "Command placed before `site launch` in every web app's desktop entry.",
+    ));
+
+    LauncherPrefix { row, view, reset }
+}
+
 fn compose_sandbox_launcher_command(
     executable: &str,
     id: &str,
@@ -30,47 +109,35 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
     let dialog = shared.dialog.clone();
     let on_changed = Rc::clone(&shared.on_changed);
 
-    let row = adw::EntryRow::builder()
-        .title("Launcher prefix")
-        .build();
-    let default_text = std::env::var_os("APPIMAGE")
-        .map(|path| launcher::exec_quote(&path.to_string_lossy().into_owned()))
-        .unwrap_or_default();
+    let default_text = launcher::self_launcher().unwrap_or_default();
+    let prefix = build_launcher_prefix();
     let s0 = settings::get();
     let preset_name = s0.selected_preset();
-    let row_text = s0
-        .launcher_command(preset_name)
-        .map(|command| command.to_string())
-        .filter(|command| !command.trim().is_empty())
-        .unwrap_or_else(|| default_text.clone());
-    row.set_text(&row_text);
-    row.set_editable(false);
-    row.set_tooltip_text(Some(
-        "Command placed before `site launch` in every web app's desktop entry.",
-    ));
+    let row_text = if preset_name == "none" {
+        default_text.clone()
+    } else {
+        s0.launcher_command(preset_name)
+            .map(str::to_string)
+            .filter(|command| !command.trim().is_empty())
+            .unwrap_or_else(|| default_text.clone())
+    };
+    prefix.set_text(&row_text);
 
-    let reset = gtk::Button::builder()
-        .icon_name("edit-undo-symbolic")
-        .valign(gtk::Align::Center)
-        .build();
-    row.add_suffix(&reset);
-    let reset_button = reset.clone();
-
-    reset.connect_clicked({
-        let row = row.clone();
+    prefix.reset.connect_clicked({
+        let prefix = prefix.clone();
         let default_text_reset = default_text.clone();
-        move |_| {
-            row.set_text(&default_text_reset);
-        }
+        move |_| prefix.set_text(&default_text_reset)
     });
-
     {
-        let reset_button = reset_button.clone();
+        let prefix = prefix.clone();
         let default_text = default_text.clone();
-        let row2 = row.clone();
-        reset_button.set_sensitive(row.text().trim() != default_text.as_str());
-        row.connect_changed(move |_| {
-            reset_button.set_sensitive(row2.text().trim() != default_text.as_str());
+        prefix
+            .reset
+            .set_sensitive(prefix.text().trim() != default_text.as_str());
+        prefix.view.buffer().connect_changed(move |_| {
+            prefix
+                .reset
+                .set_sensitive(prefix.text().trim() != default_text.as_str());
         });
     }
 
@@ -142,9 +209,9 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
         exec: &adw::EntryRow,
         id_row: &adw::EntryRow,
         target_row: &adw::EntryRow,
-        launcher_row: &adw::EntryRow,
-        reset_button: &gtk::Button,
+        launcher_row: &LauncherPrefix,
         app_id_reset: &gtk::Button,
+        default_text: &str,
     ) {
         match preset {
             1 => {
@@ -157,8 +224,6 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
                 id_row.set_visible(true);
                 target_row.set_visible(true);
                 launcher_row.set_editable(false);
-                launcher_row.set_show_apply_button(false);
-                reset_button.set_visible(false);
                 app_id_reset.set_visible(true);
             }
             2 => {
@@ -171,8 +236,6 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
                 id_row.set_visible(false);
                 target_row.set_visible(false);
                 launcher_row.set_editable(true);
-                launcher_row.set_show_apply_button(true);
-                reset_button.set_visible(true);
                 app_id_reset.set_visible(false);
             }
             _ => {
@@ -180,16 +243,15 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
                 exec.set_visible(false);
                 id_row.set_visible(false);
                 target_row.set_visible(false);
-                launcher_row.set_editable(true);
-                launcher_row.set_show_apply_button(true);
-                reset_button.set_visible(true);
+                launcher_row.set_editable(false);
+                launcher_row.set_text(default_text);
                 app_id_reset.set_visible(false);
             }
         }
     }
 
     fn refresh_launcher_command(
-        row: &adw::EntryRow,
+        row: &LauncherPrefix,
         preset: u32,
         exec: &adw::EntryRow,
         id_row: &adw::EntryRow,
@@ -257,8 +319,23 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
         settings::set(s);
     }
 
-    update_sandbox_value_row(&sandbox_value, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
-    refresh_launcher_command(&row, preset_index, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+    update_sandbox_value_row(
+        &sandbox_value,
+        preset_index,
+        &sandbox_exec,
+        &sandbox_run_id,
+        &sandbox_target,
+        &prefix,
+        &app_id_reset,
+        &default_text,
+    );
+    refresh_launcher_command(
+        &prefix,
+        preset_index,
+        &sandbox_exec,
+        &sandbox_run_id,
+        &sandbox_target,
+    );
 
     sandbox_preset.connect_selected_notify({
         let dialog = dialog.clone();
@@ -266,10 +343,9 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
-        let row = row.clone();
-        let reset_button = reset_button.clone();
+        let prefix = prefix.clone();
         let app_id_reset = app_id_reset.clone();
-        let row_text_reset = row_text.clone();
+        let default_text = default_text.clone();
         move |row2| {
             let preset = row2.selected();
             let name = match preset { 1 => "appmanager", 2 => "custom", _ => "none" };
@@ -279,15 +355,31 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
                 "custom" => &s.launcher.custom,
                 _ => &s.launcher.none,
             };
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
+            update_sandbox_value_row(
+                &sandbox_value,
+                preset,
+                &sandbox_exec,
+                &sandbox_run_id,
+                &sandbox_target,
+                &prefix,
+                &app_id_reset,
+                &default_text,
+            );
             sandbox_value.set_text(entry.app_id.as_deref().unwrap_or(""));
-            if preset != 1 {
-                let cmd = s.launcher_command(name)
-                    .map(|c| c.to_string())
-                    .unwrap_or_else(|| row_text_reset.clone());
-                row.set_text(&cmd);
+            if preset == 2 {
+                let cmd = s
+                    .launcher_command(name)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| default_text.clone());
+                prefix.set_text(&cmd);
             }
-            refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            refresh_launcher_command(
+                &prefix,
+                preset,
+                &sandbox_exec,
+                &sandbox_run_id,
+                &sandbox_target,
+            );
             apply_sandbox(&dialog, preset, sandbox_value.text().trim().to_string());
         }
     });
@@ -298,27 +390,41 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
-        let row = row.clone();
-        let reset_button = reset_button.clone();
+        let prefix = prefix.clone();
         let app_id_reset = app_id_reset.clone();
-        let row_text_reset = row_text.clone();
+        let default_text = default_text.clone();
         move |row2| {
             let preset = sandbox_preset.selected();
-            update_sandbox_value_row(&sandbox_value, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target, &row, &reset_button, &app_id_reset);
-            if preset != 1 {
-                let name = match preset { 2 => "custom", _ => "none" };
+            update_sandbox_value_row(
+                &sandbox_value,
+                preset,
+                &sandbox_exec,
+                &sandbox_run_id,
+                &sandbox_target,
+                &prefix,
+                &app_id_reset,
+                &default_text,
+            );
+            if preset == 2 {
                 let s = settings::get();
-                let cmd = s.launcher_command(name)
-                    .map(|c| c.to_string())
-                    .unwrap_or_else(|| row_text_reset.clone());
-                row.set_text(&cmd);
+                let cmd = s
+                    .launcher_command("custom")
+                    .map(str::to_string)
+                    .unwrap_or_else(|| default_text.clone());
+                prefix.set_text(&cmd);
             }
-            refresh_launcher_command(&row, preset, &sandbox_exec, &sandbox_run_id, &sandbox_target);
+            refresh_launcher_command(
+                &prefix,
+                preset,
+                &sandbox_exec,
+                &sandbox_run_id,
+                &sandbox_target,
+            );
             apply_sandbox(&dialog, preset, row2.text().trim().to_string());
         }
     });
     sandbox_exec.connect_apply({
-        let row = row.clone();
+        let prefix = prefix.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
@@ -327,11 +433,11 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
             let id_row = sandbox_run_id.clone();
             let target_row = sandbox_target.clone();
             save_sandbox_inputs(&exec, &id_row, &target_row);
-            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
+            refresh_launcher_command(&prefix, 1, &exec, &id_row, &target_row);
         }
     });
     sandbox_run_id.connect_apply({
-        let row = row.clone();
+        let prefix = prefix.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
@@ -340,11 +446,11 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
             let id_row = sandbox_run_id.clone();
             let target_row = sandbox_target.clone();
             save_sandbox_inputs(&exec, &id_row, &target_row);
-            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
+            refresh_launcher_command(&prefix, 1, &exec, &id_row, &target_row);
         }
     });
     sandbox_target.connect_apply({
-        let row = row.clone();
+        let prefix = prefix.clone();
         let sandbox_exec = sandbox_exec.clone();
         let sandbox_run_id = sandbox_run_id.clone();
         let sandbox_target = sandbox_target.clone();
@@ -353,13 +459,13 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
             let id_row = sandbox_run_id.clone();
             let target_row = sandbox_target.clone();
             save_sandbox_inputs(&exec, &id_row, &target_row);
-            refresh_launcher_command(&row, 1, &exec, &id_row, &target_row);
+            refresh_launcher_command(&prefix, 1, &exec, &id_row, &target_row);
         }
     });
 
     let make_update_row = {
         let dialog = dialog.clone();
-        let row = row.clone();
+        let prefix = prefix.clone();
         let sandbox_preset = sandbox_preset.clone();
         let on_changed = Rc::clone(&on_changed);
         let action_buttons = shared.action_buttons.clone();
@@ -377,25 +483,25 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
             action_buttons.add_widget(&apply_button);
             apply_button.connect_clicked({
                 let dialog = dialog.clone();
-                let row = row.clone();
+                let prefix = prefix.clone();
                 let sandbox_preset = sandbox_preset.clone();
                 let on_changed = Rc::clone(&on_changed);
                 move |button| {
                     if save_prefix && launch_options_visible() {
                         let mut s = settings::get();
                         let preset = sandbox_preset.selected();
-                        let name = match preset {
-                            1 => "appmanager",
-                            2 => "custom",
-                            _ => "none",
-                        };
-                        let cmd = row.text().trim().to_string();
-                        let entry = match name {
-                            "none" => &mut s.launcher.none,
-                            "appmanager" => &mut s.launcher.appmanager,
-                            _ => &mut s.launcher.custom,
-                        };
-                        entry.launcher_command = (!cmd.is_empty()).then_some(cmd);
+                        let cmd = prefix.text().trim().to_string();
+                        match preset {
+                            0 => s.launcher.none.launcher_command = None,
+                            1 => {
+                                s.launcher.appmanager.launcher_command =
+                                    (!cmd.is_empty()).then_some(cmd)
+                            }
+                            _ => {
+                                s.launcher.custom.launcher_command =
+                                    (!cmd.is_empty()).then_some(cmd)
+                            }
+                        }
                         settings::set(s);
                     }
                     super::maintenance::confirm_update_all_sites(&dialog, button, Some(Rc::clone(&on_changed)));
@@ -418,7 +524,7 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
     group.add(&sandbox_exec);
     group.add(&sandbox_run_id);
     group.add(&sandbox_target);
-    group.add(&row);
+    group.add(&prefix.row);
 
     let visible = launch_options_visible();
     let apply_row = make_update_row(
