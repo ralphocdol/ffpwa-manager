@@ -24,6 +24,11 @@ pub fn load_css() {
           .launcher-prefix-view > border {
             background: transparent;
           }
+
+          .launcher-prefix-view > text {
+            font-family: var(--monospace-font-family, monospace);
+            font-size: var(--monospace-font-size, inherit);
+          }
         ",
     );
 

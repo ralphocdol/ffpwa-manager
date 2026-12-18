@@ -32,6 +32,8 @@ impl LauncherPrefix {
 
     fn set_editable(&self, editable: bool) {
         self.view.set_editable(editable);
+        self.view
+            .set_cursor_from_name((!editable).then_some("default"));
         self.reset.set_visible(editable);
     }
 }
@@ -39,7 +41,6 @@ impl LauncherPrefix {
 fn build_launcher_prefix() -> LauncherPrefix {
     let view = gtk::TextView::builder()
         .editable(true)
-        .monospace(true)
         .wrap_mode(gtk::WrapMode::Char)
         .build();
     view.add_css_class("launcher-prefix-view");
