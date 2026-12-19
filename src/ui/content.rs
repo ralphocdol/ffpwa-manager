@@ -335,22 +335,27 @@ impl Content {
             let icon_for_click = icon.clone();
 
             let last_click = Rc::new(RefCell::new(std::time::Instant::now()));
+            let last_launch = Rc::new(RefCell::new(None::<std::time::Instant>));
             let click = gtk::GestureClick::new();
             click.connect_released(move |gesture, _, _, _| {
-                let mut last = last_click.borrow_mut();
-                if last.elapsed() < std::time::Duration::from_millis(2000) {
-                    return;
-                }
                 let shift = gesture
                     .current_event_state()
                     .contains(gtk::gdk::ModifierType::SHIFT_MASK);
                 if shift && gesture.current_button() == gtk::gdk::BUTTON_PRIMARY {
-                    *last = std::time::Instant::now();
+                    let mut last = last_launch.borrow_mut();
+                    if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(2000)) {
+                        return;
+                    }
+                    *last = Some(std::time::Instant::now());
                     drop(last);
                     animate_launch(&icon_for_click);
                     if let Some(f) = launch_handler.borrow().as_ref() {
                         f(&app);
                     }
+                    return;
+                }
+                let mut last = last_click.borrow_mut();
+                if last.elapsed() < std::time::Duration::from_millis(500) {
                     return;
                 }
                 *last = std::time::Instant::now();
