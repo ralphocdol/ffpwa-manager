@@ -34,6 +34,10 @@ fn is_http_status(err: &str, code: u16) -> bool {
     err.to_ascii_lowercase().contains(&needle)
 }
 
+fn is_blocked_fetch(err: &str) -> bool {
+    is_http_status(err, 403) || is_http_status(err, 429)
+}
+
 fn fetch(agent: &ureq::Agent, url: &str) -> Result<(String, String), String> {
     let mut resp = agent
         .get(url)
@@ -428,9 +432,9 @@ pub fn detect(input: &str) -> Result<Detected, String> {
     let agent = agent();
     let (final_url, html) = match fetch(&agent, page.as_str()) {
         Ok(ok) => ok,
-        // Some sites block automated fetches (bot protection / 403). Fall back to a
-        // minimal install based on the entered address so the user can still add it.
-        Err(e) if is_http_status(&e, 403) => return Ok(fallback_detect(&page)),
+        // Some sites block automated fetches (bot protection / rate limiting).
+        // Fall back to a minimal install based on the entered address so the user can still add it.
+        Err(e) if is_blocked_fetch(&e) => return Ok(fallback_detect(&page)),
         Err(e) => return Err(e),
     };
     let base = Url::parse(&final_url).unwrap_or(page);
@@ -450,7 +454,7 @@ pub fn detect(input: &str) -> Result<Detected, String> {
                 match fetch(&agent, url.as_str()) {
                     Ok((_, body)) => body,
                     // A blocked manifest fetch shouldn't prevent installing the site.
-                    Err(e) if is_http_status(&e, 403) => {
+                    Err(e) if is_blocked_fetch(&e) => {
                         let (data_url, manifest) = page_manifest(&html, &base, fallback_name.clone());
                         // Use the synthesized manifest instead.
                         // (icon_base is only used to resolve manifest icon URLs)
@@ -768,6 +772,14 @@ mod tests {
         assert!(is_http_status("http status: 403", 403));
         assert!(is_http_status("HTTP status: 403 Forbidden", 403));
         assert!(!is_http_status("http status: 404", 403));
+    }
+
+    #[test]
+    fn blocked_fetch_covers_rate_limiting() {
+        assert!(is_blocked_fetch("http status: 403"));
+        assert!(is_blocked_fetch("http status: 429"));
+        assert!(!is_blocked_fetch("http status: 404"));
+        assert!(!is_blocked_fetch("http status: 503"));
     }
 
     #[test]
