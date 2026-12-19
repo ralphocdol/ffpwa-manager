@@ -12,6 +12,42 @@ pub enum BinarySource {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct LauncherPresetEntry {
+    pub launcher_command: Option<String>,
+    pub selected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LauncherPresets {
+    pub none: LauncherPresetEntry,
+    pub appmanager: LauncherPresetEntry,
+    pub custom: LauncherPresetEntry,
+}
+
+impl Default for LauncherPresets {
+    fn default() -> Self {
+        Self {
+            none: LauncherPresetEntry::default(),
+            appmanager: LauncherPresetEntry {
+                app_id: Some("io.appmanager.sandboxed.FFPWA_Manager".to_string()),
+                ..Default::default()
+            },
+            custom: LauncherPresetEntry::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     /// Which firefoxpwa binaries to use. System uses the host installation; Managed uses
     /// binaries extracted by this app into an app-owned directory.
@@ -22,6 +58,8 @@ pub struct Settings {
     pub sys_dir: Option<PathBuf>,
     /// firefoxpwa-connector executable. None = default location.
     pub connector: Option<PathBuf>,
+    /// Per-preset launcher commands and inputs, keyed by preset name.
+    pub launcher: LauncherPresets,
     /// Text size of this app in percent. None = 100% (follow the system as is).
     pub text_scale: Option<u32>,
     /// Unix timestamp of the last FirefoxPWA native update check.
@@ -100,8 +138,75 @@ impl Settings {
         managed_root().join("bin").join("run-firefoxpwa")
     }
 
+    pub fn managed_firefoxpwa(&self) -> PathBuf {
+        managed_root().join("bin").join("firefoxpwa")
+    }
+
     pub fn managed_launcher_env_file(&self) -> PathBuf {
         managed_root().join("launcher-env")
+    }
+
+    /// The selected preset, defaulting to "none".
+    pub fn selected_preset(&self) -> &str {
+        for (name, entry) in [
+            ("none", &self.launcher.none),
+            ("appmanager", &self.launcher.appmanager),
+            ("custom", &self.launcher.custom),
+        ] {
+            if entry.selected {
+                return name;
+            }
+        }
+        "none"
+    }
+
+    pub fn sandbox_preset(&self) -> &str {
+        self.selected_preset()
+    }
+
+    /// Custom web app launcher command for the selected preset, without surrounding whitespace.
+    pub fn launch_command(&self) -> Option<&str> {
+        self.launcher_command(self.selected_preset())
+    }
+
+    /// Custom web app launcher command for the given preset, without surrounding whitespace.
+    /// The `none` preset always uses the default launcher, so any saved value is ignored.
+    pub fn launcher_command(&self, preset: &str) -> Option<&str> {
+        if !self.uses_managed() || preset == "none" {
+            return None;
+        }
+        let entry = match preset {
+            "none" => &self.launcher.none,
+            "appmanager" => &self.launcher.appmanager,
+            "custom" => &self.launcher.custom,
+            _ => return None,
+        };
+        entry
+            .launcher_command
+            .as_deref()
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+    }
+
+    /// The configured sandbox ID value, without surrounding whitespace.
+    pub fn sandbox_app_id(&self) -> Option<&str> {
+        let preset = self.selected_preset();
+        let entry = match preset {
+            "none" => &self.launcher.none,
+            "appmanager" => &self.launcher.appmanager,
+            "custom" => &self.launcher.custom,
+            _ => return None,
+        };
+        entry
+            .app_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    /// Whether installed web app launchers need to be rewritten.
+    pub fn rewrites_launchers(&self) -> bool {
+        runtime() == Runtime::AppImage || self.uses_managed() || self.launch_command().is_some()
     }
 
     pub fn default_connector() -> PathBuf {
@@ -177,10 +282,14 @@ impl Settings {
     }
 
     fn load() -> Self {
-        std::fs::read_to_string(settings_file())
+        let mut s: Self = std::fs::read_to_string(settings_file())
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if s.launcher.appmanager.app_id.as_deref().unwrap_or("").is_empty() {
+            s.launcher.appmanager.app_id = Some("io.appmanager.sandboxed.FFPWA_Manager".to_string());
+        }
+        s
     }
 
     fn save(&self) -> std::io::Result<()> {
@@ -255,6 +364,57 @@ mod tests {
             .text_scale_percent(),
             125
         );
+    }
+
+    #[test]
+    fn launcher_command_is_trimmed_and_empty_is_none() {
+        let empty = Settings {
+            launcher: LauncherPresets {
+                none: LauncherPresetEntry {
+                    launcher_command: Some("   ".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(empty.launch_command(), None);
+
+        let stale_none = Settings {
+            binary_source: BinarySource::Managed,
+            launcher: LauncherPresets {
+                none: LauncherPresetEntry {
+                    launcher_command: Some("/old/launcher".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(stale_none.launch_command(), None);
+
+        let custom = Settings {
+            binary_source: BinarySource::Managed,
+            launcher: LauncherPresets {
+                custom: LauncherPresetEntry {
+                    launcher_command: Some(" /path/launcher --flag ".to_string()),
+                    selected: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(custom.launch_command(), Some("/path/launcher --flag"));
+        assert!(custom.rewrites_launchers());
+        let system = Settings {
+            binary_source: BinarySource::System,
+            ..custom.clone()
+        };
+        assert_eq!(system.launch_command(), None);
+        assert!(!system.rewrites_launchers());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+mod cli;
 mod connector;
 mod detect;
 mod launcher;
@@ -24,6 +25,17 @@ enum SetupState {
 }
 
 fn main() -> glib::ExitCode {
+    // Web app launchers can point at this AppImage; forward firefoxpwa commands
+    // before GTK or the application singleton takes over the arguments.
+    cli::run();
+
+    // Some sandboxes apply one shared app/window identity to every app.
+    // If a sandbox app ID prefix is provided, namespace web apps under it so
+    // the compositor can keep their icon and grouping.
+    if let Err(error) = launcher::apply_sandbox_identity(None) {
+        eprintln!("could not set up the web app window identity: {error}");
+    }
+
     let app = adw::Application::builder()
         .application_id("io.github.ralphocdol.ffpwamanager")
         .build();
