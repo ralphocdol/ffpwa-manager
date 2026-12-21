@@ -41,12 +41,6 @@
 - Manage profiles and FirefoxPWA settings
 - Use a system-installed FirefoxPWA runtime, or let the app manage one for you
 
-## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
-- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
-- Web apps you open from your system app launcher runs outside the AppManager sandbox.
-- May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch.
-
 ## Downloads
 
 Requires the FirefoxPWA native host. You can use a system-installed [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), or use **Managed** mode in the app to install it from the official RPM (extracted into an app-owned directory, not system-wide).
@@ -97,6 +91,12 @@ These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
 | ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes | yes |
 | ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional | optional |
 | ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional | optional |
+
+## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
+- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use the default Wayland icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
+- Web apps you open from your system app launcher runs outside the AppManager sandbox.
+- May result in the font scale being larger. You can scale it down in **Preferences** inside FFPWA Manager.
+- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch.
 
 ## Building
 
