@@ -4,10 +4,6 @@
 
 - Regression by 1979abc38f57e7717025d8d812f7d296d7bf5555 (#12)
 
-### 💼 Other
-
-- Prepare v0.1.4
-
 ## [0.1.3] - 2026-12-18
 
 ### 🚜 Refactor
@@ -24,7 +20,6 @@ it's much simpler code wise than the overlay spinner. #10
 - Increase detect chance
 - Update firefoxpwa-settings.png
 - Ctrl+. to open firefoxpwa-related settings
-- Prepare v0.1.3
 
 ## [0.1.2] - 2026-12-17
 
@@ -59,7 +54,6 @@ it's much simpler code wise than the overlay spinner. #10
 - Shift+Click on web app list (#10)
 
 closes #9
-- Prepare v0.1.2
 
 ## [0.1.1] - 2026-12-12
 
@@ -70,7 +64,6 @@ closes #9
 ### 💼 Other
 
 - Split firefoxpwa_settings.rs for easy maintenance (#6)
-- Prepare v0.1.1
 
 ## [0.1.0] - 2026-12-11
 
@@ -81,7 +74,6 @@ closes #9
 - Update README.md
 - Another sandboxing issue for README.md
 - Update README.md
-- Prepare v0.1.0 stable
 
 ## [0.1.0-beta.5] - 2026-12-10
 
@@ -130,7 +122,6 @@ official RPM package of firefoxpwa.
 - Handling --link properly
 - Update firefoxpwa Maintenance icon and window width
 - Remove flatpak gates and update screenshots
-- Prepare v0.1.0-beta.5
 
 ## [0.1.0-beta.4] - 2026-12-07
 
@@ -159,7 +150,6 @@ official RPM package of firefoxpwa.
 - Build manifest if missing from available data
 - Enforce url input
 - Include `/` as a search shortcut
-- Prepare v0.1.0-beta.3
 
 ## [0.1.0-beta.2] - 2026-12-06
 
@@ -231,7 +221,6 @@ launcher
 - added icon picker in Icon URL Override
 - move things around to fit
 - remove auto select of profile when adding webapp, defaults to new
-- Prepare v0.1.0-alpha.6
 - Properly include -standard- name for the AppImage file
 
 ## [0.1.0-alpha.5] - 2026-12-03
