@@ -223,6 +223,21 @@ impl Content {
         self.search_entry.grab_focus();
     }
 
+    pub fn type_to_search(&self, text: &str) {
+        let was_active = self.search_bar.is_search_mode();
+        self.search_bar.set_search_mode(true);
+        self.search_entry.grab_focus();
+        if !was_active {
+            self.search_entry.set_text(text);
+            self.search_entry.set_position(-1);
+        } else {
+            let mut current = self.search_entry.text().to_string();
+            current.push_str(text);
+            self.search_entry.set_text(&current);
+            self.search_entry.set_position(-1);
+        }
+    }
+
     pub fn connect_app_activated(&self, f: impl Fn(&App) + 'static) {
         *self.on_activate.borrow_mut() = Some(Box::new(f));
     }
