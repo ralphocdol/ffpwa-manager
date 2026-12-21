@@ -20,7 +20,9 @@ impl Sidebar {
         list.add_css_class("navigation-sidebar");
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&adw::HeaderBar::new());
+        let header = adw::HeaderBar::new();
+        header.set_show_title(false);
+        toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).build()));
 
         let sidebar = Self {

@@ -233,9 +233,7 @@ fn main() -> glib::ExitCode {
             adw::LengthUnit::Sp,
         ));
         compact.add_setter(&split, "collapsed", Some(&true.to_value()));
-        compact.add_setter(&content.search_clamp, "visible", Some(&false.to_value()));
-        compact.add_setter(&content.search_toggle, "visible", Some(&true.to_value()));
-        compact.add_setter(&content.search_bar, "visible", Some(&true.to_value()));
+
         window.add_breakpoint(compact);
 
         // In overlay mode, picking a profile closes the sidebar again
