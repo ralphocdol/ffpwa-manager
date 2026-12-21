@@ -41,20 +41,6 @@
 - Manage profiles and FirefoxPWA settings
 - Use a system-installed FirefoxPWA runtime, or let the app manage one for you
 
-## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
-- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use a generic icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
-- Web apps you open from your system app launcher run outside the AppManager sandbox unless you configure a sandbox launcher command.
-- To launch web apps through AppManager, set **Preferences → Launch Options** (Preset: AppManager) with your AppManager executable, sandbox run ID, and target. This builds a launcher command like:
-
-  ```text
-  /path/to/AppManager sandbox-run --id=<id> "--target=/path/to/FFPWA Manager" --
-  ```
-
-  The AppImage forwards `site launch ...` / `profile` / `runtime` commands to firefoxpwa, so the web app runs in the sandbox. This is a desktop entry `Exec` prefix, not a shell command: use double quotes (not single quotes) around paths with spaces. Configure it from inside the sandboxed manager, since settings live in the sandbox home.
-- Some sandboxes enforce a shared app ID, which can make web apps show a generic icon and be grouped as one taskbar item. Set **Preferences → Launch Options → Preset** to match the app ID enforced by your sandbox (or choose a preset) so FFPWA Manager can namespace each web app's window class and desktop entry to match it.
-- Sandboxed environments may result in a larger font scale. You can scale it down in **Preferences** inside FFPWA Manager.
-- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch. The sandbox must also be able to see `~/.local/share/applications` if you want the `FFPWA-*.desktop` files to appear on the host.
-
 ## Downloads
 
 Requires the FirefoxPWA native host. You can use a system-installed [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox), or use **Managed** mode in the app to install it from the official RPM (extracted into an app-owned directory, not system-wide).
@@ -105,6 +91,20 @@ These permissions come from `firefoxpwa`; `ffpwa-manager` inherits them.
 | ~/.local/share/applications | The `FFPWA-*.desktop` launchers, to add shortcuts to your app drawer | Read & Write | yes | yes |
 | ~/.config/autostart | Needed by "Launch on system login" | Read & Write | optional | optional |
 | ~/.local/share/mime | MIME database update, which the connector runs best-effort and ignores failures | Read & Write | optional | optional |
+
+## Sandboxing with [AppManager](https://github.com/kem-a/AppManager)
+- Launching web apps from inside FFPWA Manager starts them inside the same sandbox. They may use a generic icon and will close when FFPWA Manager is closed. Launch them from your system app launcher instead.
+- Web apps you open from your system app launcher run outside the AppManager sandbox unless you configure a sandbox launcher command.
+- To launch web apps through AppManager, set **Preferences → Launch Options** (Preset: AppManager) with your AppManager executable, sandbox run ID, and target. This builds a launcher command like:
+
+  ```text
+  /path/to/AppManager sandbox-run --id=<id> "--target=/path/to/FFPWA Manager" --
+  ```
+
+  The AppImage forwards `site launch ...` / `profile` / `runtime` commands to firefoxpwa, so the web app runs in the sandbox. This is a desktop entry `Exec` prefix, not a shell command: use double quotes (not single quotes) around paths with spaces. Configure it from inside the sandboxed manager, since settings live in the sandbox home.
+- Some sandboxes enforce a shared app ID, which can make web apps show a generic icon and be grouped as one taskbar item. Set **Preferences → Launch Options → Preset** to match the app ID enforced by your sandbox (or choose a preset) so FFPWA Manager can namespace each web app's window class and desktop entry to match it.
+- Sandboxed environments may result in a larger font scale. You can scale it down in **Preferences** inside FFPWA Manager.
+- With `Managed` binaries, symlink your `<AppManager-installation-directory>/FFPWA Manager.sandbox/.local/share/ffpwa-manager` to `~/.local/share/ffpwa-manager`, or your applications will not launch. The sandbox must also be able to see `~/.local/share/applications` if you want the `FFPWA-*.desktop` files to appear on the host.
 
 ## Building
 
