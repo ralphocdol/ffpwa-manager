@@ -18,6 +18,17 @@ pub fn load_css() {
           banner.warning {
             --banner-color: var(--warning-bg-color);
           }
+
+          .launcher-prefix-view,
+          .launcher-prefix-view > text,
+          .launcher-prefix-view > border {
+            background: transparent;
+          }
+
+          .launcher-prefix-view > text {
+            font-family: var(--monospace-font-family, monospace);
+            font-size: var(--monospace-font-size, inherit);
+          }
         ",
     );
 
@@ -40,7 +51,7 @@ pub fn apply_text_scale(percent: u32) {
     };
 
     BASE_DPI.with(|base| {
-        // Nothing to do at 100% until we have changed something
+        // No changes needed at 100% before scaling has been applied.
         if percent == 100 && base.get().is_none() {
             return;
         }

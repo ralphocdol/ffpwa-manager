@@ -1,7 +1,9 @@
 mod about;
+mod launch;
 mod maintenance;
 mod runtime;
 mod sources;
+
 
 use adw::gtk;
 use adw::prelude::*;
@@ -49,6 +51,8 @@ pub(super) struct Shared {
     pub action_buttons: gtk::SizeGroup,
     pub scope_warning: adw::Banner,
     pub connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>>,
+    pub launch_ui: Rc<RefCell<Option<adw::PreferencesGroup>>>,
+    pub update_all_action_row: Rc<RefCell<Option<adw::ActionRow>>>,
     pub parent_window: Option<gtk::Window>,
 }
 
@@ -81,6 +85,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     // whether the configured connector actually works, not just exists.
     let connector_ui: Rc<RefCell<Option<(adw::EntryRow, adw::ActionRow)>>> =
         Rc::new(RefCell::new(None));
+    let launch_ui = Rc::new(RefCell::new(None));
+    let update_all_action_row = Rc::new(RefCell::new(None));
 
     let shared = Shared {
         dialog: dialog.clone(),
@@ -89,12 +95,13 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
         action_buttons,
         scope_warning,
         connector_ui,
+        launch_ui,
+        update_all_action_row,
         parent_window,
     };
 
     let runtime = runtime::build(&shared);
     let sources = sources::build(&shared, &runtime);
-    let maintenance = maintenance::build(&shared);
     let about = about::build();
 
     // Sources page: the "Installation source" group and the "Installation directories" group
@@ -117,16 +124,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     runtime_page.add(&runtime.runtime_group);
     runtime_page.add(&runtime.options);
 
-    // Maintenance page: the "Actions" group
-    let versions_page = adw::PreferencesPage::builder()
-        .title("Maintenance")
-        .icon_name(first_icon(&[
-            "software-update-available-symbolic",
-            "system-software-install-symbolic",
-            "emblem-synchronizing-symbolic",
-        ]))
-        .build();
-    versions_page.add(&maintenance);
+    let launch_page = launch::build(&shared);
 
     // About page: the credit group
     let about_page = adw::PreferencesPage::builder()
@@ -140,8 +138,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, page: Page, on_changed: impl Fn()
     about_page.add(&about);
 
     dialog.add(&sources_page);
+    dialog.add(&launch_page);
     dialog.add(&runtime_page);
-    dialog.add(&versions_page);
     dialog.add(&about_page);
     dialog.set_visible_page(match page {
         Page::Sources => &sources_page,
