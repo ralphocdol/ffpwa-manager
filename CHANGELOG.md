@@ -1,3 +1,21 @@
+## [0.1.5] - 2026-12-21
+
+### 💼 Other
+
+- Create SECURITY.md
+- Handle 403 on manifest detect
+- Handle 429 on manifest detect
+- Added cliff for changelogs
+- Hide the searchbar by default (#14)
+
+* hide the searchbar by default
+
+* type-to-search while respecting existing shortcuts
+
+* updated screenshots
+- Update cliff.toml
+- Updated cliff.toml exclusions
+
 ## [0.1.4] - 2026-12-19
 
 ### 🐛 Bug Fixes
