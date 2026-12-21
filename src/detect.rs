@@ -29,6 +29,15 @@ fn agent() -> ureq::Agent {
 }
 
 /// Returns (final URL after redirects, body)
+fn is_http_status(err: &str, code: u16) -> bool {
+    let needle = format!("http status: {code}");
+    err.to_ascii_lowercase().contains(&needle)
+}
+
+fn is_blocked_fetch(err: &str) -> bool {
+    is_http_status(err, 403) || is_http_status(err, 429)
+}
+
 fn fetch(agent: &ureq::Agent, url: &str) -> Result<(String, String), String> {
     let mut resp = agent
         .get(url)
@@ -348,6 +357,21 @@ pub fn manifestless_install(
     Ok((data_manifest_url(&manifest), document.to_string()))
 }
 
+fn fallback_detect(page: &Url) -> Detected {
+    let manifest = serde_json::json!({ "start_url": page.as_str() });
+    Detected {
+        document_url: page.to_string(),
+        manifest_url: data_manifest_url(&manifest),
+        icon: None,
+        name: None,
+        description: None,
+        categories: Vec::new(),
+        keywords: Vec::new(),
+        fallback_name: page.host_str().map(str::to_string),
+        fallback_description: None,
+    }
+}
+
 /// Whether the input is a usable http(s) website address.
 pub fn is_valid_address(input: &str) -> bool {
     parse_page(input).is_ok()
@@ -406,7 +430,13 @@ pub fn detect(input: &str) -> Result<Detected, String> {
     let page = parse_page(input)?;
 
     let agent = agent();
-    let (final_url, html) = fetch(&agent, page.as_str())?;
+    let (final_url, html) = match fetch(&agent, page.as_str()) {
+        Ok(ok) => ok,
+        // Some sites block automated fetches (bot protection / rate limiting).
+        // Fall back to a minimal install based on the entered address so the user can still add it.
+        Err(e) if is_blocked_fetch(&e) => return Ok(fallback_detect(&page)),
+        Err(e) => return Err(e),
+    };
     let base = Url::parse(&final_url).unwrap_or(page);
 
     // Page-derived values, used to prefill the form when the manifest has none
@@ -421,7 +451,32 @@ pub fn detect(input: &str) -> Result<Detected, String> {
                 decode_data_manifest(url.as_str())
                     .ok_or("The manifest link is not a valid data: URL")?
             } else {
-                fetch(&agent, url.as_str())?.1
+                match fetch(&agent, url.as_str()) {
+                    Ok((_, body)) => body,
+                    // A blocked manifest fetch shouldn't prevent installing the site.
+                    Err(e) if is_blocked_fetch(&e) => {
+                        let (data_url, manifest) = page_manifest(&html, &base, fallback_name.clone());
+                        // Use the synthesized manifest instead.
+                        // (icon_base is only used to resolve manifest icon URLs)
+                        return Ok(Detected {
+                            document_url: base.to_string(),
+                            manifest_url: data_url,
+                            icon: {
+                                let icon_base = &base;
+                                best_icon_url(&manifest, icon_base)
+                                    .and_then(|url| fetch_bytes(&agent, url.as_str()).ok())
+                            },
+                            name: manifest["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+                                .or_else(|| manifest["short_name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)),
+                            description: manifest["description"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+                            categories: string_list(&manifest, "categories"),
+                            keywords: string_list(&manifest, "keywords"),
+                            fallback_name,
+                            fallback_description,
+                        });
+                    }
+                    Err(e) => return Err(e),
+                }
             };
             let manifest: Value = serde_json::from_str(body.trim_start_matches('\u{feff}'))
                 .map_err(|e| format!("The manifest is not valid JSON: {e}"))?;
@@ -710,5 +765,33 @@ mod tests {
         assert!(!is_valid_address("example"));
         assert!(!is_valid_address("not a website"));
         assert!(!is_valid_address("ftp://example.com"));
+    }
+
+    #[test]
+    fn http_status_is_detected_from_error_text() {
+        assert!(is_http_status("http status: 403", 403));
+        assert!(is_http_status("HTTP status: 403 Forbidden", 403));
+        assert!(!is_http_status("http status: 404", 403));
+    }
+
+    #[test]
+    fn blocked_fetch_covers_rate_limiting() {
+        assert!(is_blocked_fetch("http status: 403"));
+        assert!(is_blocked_fetch("http status: 429"));
+        assert!(!is_blocked_fetch("http status: 404"));
+        assert!(!is_blocked_fetch("http status: 503"));
+    }
+
+    #[test]
+    fn fallback_detect_builds_a_minimal_manifest() {
+        let page = Url::parse("https://example.com/").unwrap();
+        let found = fallback_detect(&page);
+        assert_eq!(found.document_url, "https://example.com/");
+        assert_eq!(found.fallback_name.as_deref(), Some("example.com"));
+        assert!(found.name.is_none());
+        assert!(found.manifest_url.starts_with("data:application/manifest+json;base64,"));
+        let manifest: Value =
+            serde_json::from_str(&decode_data_manifest(&found.manifest_url).unwrap()).unwrap();
+        assert_eq!(manifest["start_url"], "https://example.com/");
     }
 }

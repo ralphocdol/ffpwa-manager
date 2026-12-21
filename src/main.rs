@@ -245,9 +245,7 @@ fn main() -> glib::ExitCode {
             adw::LengthUnit::Sp,
         ));
         compact.add_setter(&split, "collapsed", Some(&true.to_value()));
-        compact.add_setter(&content.search_clamp, "visible", Some(&false.to_value()));
-        compact.add_setter(&content.search_toggle, "visible", Some(&true.to_value()));
-        compact.add_setter(&content.search_bar, "visible", Some(&true.to_value()));
+
         window.add_breakpoint(compact);
 
         // In overlay mode, picking a profile closes the sidebar again
@@ -285,18 +283,37 @@ fn main() -> glib::ExitCode {
         let slash_search = gtk::EventControllerKey::new();
         slash_search.connect_key_pressed({
             let content = content.clone();
+            let window = window.clone();
             move |_, key, _, modifiers| {
                 let typing = modifiers.intersects(
                     gtk::gdk::ModifierType::CONTROL_MASK
                         | gtk::gdk::ModifierType::ALT_MASK
                         | gtk::gdk::ModifierType::SUPER_MASK,
                 );
-                if key == gtk::gdk::Key::slash && !typing {
-                    content.focus_search();
-                    glib::Propagation::Stop
-                } else {
-                    glib::Propagation::Proceed
+                if typing {
+                    return glib::Propagation::Proceed;
                 }
+
+                if let Some(focus) = <adw::ApplicationWindow as gtk::prelude::GtkWindowExt>::focus(&window) {
+                    if focus.is::<gtk::Editable>() {
+                        return glib::Propagation::Proceed;
+                    }
+                }
+
+                if key == gtk::gdk::Key::slash {
+                    content.focus_search();
+                    return glib::Propagation::Stop;
+                }
+
+                let Some(ch) = key.to_unicode() else {
+                    return glib::Propagation::Proceed;
+                };
+                if ch.is_control() {
+                    return glib::Propagation::Proceed;
+                }
+
+                content.type_to_search(&ch.to_string());
+                glib::Propagation::Stop
             }
         });
         window.add_controller(slash_search);
