@@ -551,6 +551,20 @@ pub(super) fn build(shared: &Shared) -> adw::PreferencesPage {
             "application-x-executable-symbolic",
         ]))
         .build();
+    let banner_group = adw::PreferencesGroup::new();
+    let experimental = adw::Banner::builder()
+        .title("Experimental")
+        .revealed(true)
+        .build();
+    experimental.add_css_class("warning");
+    experimental.add_css_class("experimental-banner");
+    banner_group.add(&experimental);
+    group
+        .bind_property("visible", &banner_group, "visible")
+        .sync_create()
+        .build();
+
+    page.add(&banner_group);
     page.add(&group);
     page.add(&actions);
     page

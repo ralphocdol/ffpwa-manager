@@ -19,6 +19,10 @@ pub fn load_css() {
             --banner-color: var(--warning-bg-color);
           }
 
+          banner.experimental-banner > revealer > widget {
+            padding: 0px 6px;
+          }
+
           .launcher-prefix-view,
           .launcher-prefix-view > text,
           .launcher-prefix-view > border {
