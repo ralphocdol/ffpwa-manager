@@ -1,3 +1,57 @@
+## [0.2.0-beta.1] - 2026-12-30
+
+### 💼 Other
+
+- Update README.md
+- Web App Launch Prefix (#11)
+
+* initial sandboxing
+
+* Update launcher.rs
+
+* more
+
+* working setup
+
+* basic preset support
+
+* relayout
+
+* Update preferences_dialog.rs
+
+* working preset
+
+* stable preset, probably
+
+* address preset saving
+
+* fix appmanager preset app_id
+
+* Update preferences_dialog.rs
+
+* Update preferences_dialog.rs
+
+* Update README.md
+
+* rename to launcher prefix
+
+* move the configuration to firefoxpwa
+
+* apply button show on launch options when managed
+
+* Launch options changes
+
+- preset: none non-editable Launcher prefix
+- Launcher prefix multiline UI
+
+* launcher prefix monospace field
+
+* refactor
+
+* Update README.md
+
+* mark Launch options as experimental
+
 ## [0.1.5] - 2026-12-21
 
 ### 💼 Other
