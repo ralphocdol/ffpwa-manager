@@ -62,3 +62,5 @@ fn appearance_page() -> adw::PreferencesPage {
     page.add(&group);
     page
 }
+
+
